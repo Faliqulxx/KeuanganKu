@@ -12,6 +12,7 @@ import { BalanceSparkline } from '@/components/charts/balance-sparkline';
 import { TransactionCard } from '@/components/transaction-card';
 import { EditTransactionModal } from '@/components/edit-transaction-modal';
 import { AiInsightModal } from '@/components/ai-insight-modal';
+import { PwaInstallBanner } from '@/components/pwa-install';
 import {
   ArrowUpRight,
   ArrowDownLeft,
@@ -169,6 +170,9 @@ export default function HomePage() {
             <span className="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-orange-500 ring-2 ring-[var(--surface-app)] animate-pulse" />
           </button>
         </div>
+
+        {/* Banner Install PWA di HP (muncul hanya jika belum terpasang) */}
+        <PwaInstallBanner />
 
         {/* Kartu Saldo Utama (Akumulatif) */}
         <div className="rounded-3xl neu-hero-card p-5 relative overflow-hidden transition-all duration-300">

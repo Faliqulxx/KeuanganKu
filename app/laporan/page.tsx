@@ -8,6 +8,7 @@ import { CategoryPieChart } from '@/components/charts/category-pie-chart';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { DateRangeModal } from '@/components/date-range-modal';
 import { BudgetTrackerCard } from '@/components/budget-tracker-card';
+import { PwaInstallSettingsCard } from '@/components/pwa-install';
 import { CATEGORY_ICONS, CATEGORY_COLORS, CategoryIcon } from '@/lib/categories';
 import {
   Sparkles,
@@ -348,6 +349,9 @@ export function LaporanPage() {
 
         {/* Budget Tracker Component */}
         <BudgetTrackerCard />
+
+        {/* Install Aplikasi PWA di HP */}
+        <PwaInstallSettingsCard />
 
         {/* Preferensi Tema */}
         <div className="rounded-3xl p-4.5 neu-card flex items-center justify-between">

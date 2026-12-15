@@ -25,6 +25,7 @@ const DEFAULT_BUDGETS: Record<string, number> = {
 
 interface FinanceContextType {
   transactions: Transaction[];
+  isLoading: boolean;
   todayYMD: string;
   
   // 1. Dashboard Operational Period
@@ -75,8 +76,19 @@ interface FinanceContextType {
 
 const FinanceContext = createContext<FinanceContextType | undefined>(undefined);
 
-const STORAGE_KEY = 'keuanganku_transactions';
-const BUDGET_STORAGE_KEY = 'keuanganku_budgets';
+const STORAGE_KEY = 'keuanganku_transactions_v2';
+const BUDGET_STORAGE_KEY = 'keuanganku_budgets_v2';
+
+function generateUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
 
 const MONTH_NAMES = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -198,9 +210,10 @@ function calculateSummary(
 }
 
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
-  // Selalu inisialisasi dengan INITIAL_TRANSACTIONS agar HTML SSR identik dengan render pertama klien
-  const [transactions, setTransactions] = useState<Transaction[]>(INITIAL_TRANSACTIONS);
+  // State utama disinkronkan dengan database Supabase (mulai bersih tanpa data dummy palsu)
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [budgets, setBudgets] = useState<Record<string, number>>(DEFAULT_BUDGETS);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [todayYMD, setTodayYMD] = useState<string>('');
   const isLoadedRef = React.useRef(false);
 
@@ -220,23 +233,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     label: 'November 2026',
   });
 
-  // Muat data dari localStorage & sinkronkan tanggal asli perangkat setelah mount di klien
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        setTransactions(JSON.parse(saved));
-      }
-      const savedBudgets = localStorage.getItem(BUDGET_STORAGE_KEY);
-      if (savedBudgets) {
-        setBudgets(JSON.parse(savedBudgets));
-      }
-    } catch (e) {
-      console.error('Error loading stored finance data', e);
-    } finally {
-      isLoadedRef.current = true;
-    }
+  const [deletedTxBuffer, setDeletedTxBuffer] = useState<Transaction | null>(null);
+  const [toast, setToast] = useState<{ message: string; action?: { label: string; onClick: () => void } } | null>(null);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(INITIAL_CHAT_MESSAGES);
 
+  // Sinkronkan tanggal asli perangkat & muat data dari Supabase saat mount di klien
+  useEffect(() => {
     const now = new Date();
     const realToday = formatLocalYMD(now);
     const realYM = formatMonthYM(now);
@@ -256,11 +258,63 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       endDate: `${realYear}-${mStr}-${String(lastDay).padStart(2, '0')}`,
       label: `${MONTH_NAMES[realMonth - 1]} ${realYear}`,
     });
-  }, []);
 
-  const [deletedTxBuffer, setDeletedTxBuffer] = useState<Transaction | null>(null);
-  const [toast, setToast] = useState<{ message: string; action?: { label: string; onClick: () => void } } | null>(null);
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(INITIAL_CHAT_MESSAGES);
+    // Tampilkan cache lokal terlebih dahulu (offline-ready) sambil mengambil data terbaru dari Supabase
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        setTransactions(JSON.parse(saved));
+      }
+      const savedBudgets = localStorage.getItem(BUDGET_STORAGE_KEY);
+      if (savedBudgets) {
+        setBudgets((prev) => ({ ...prev, ...JSON.parse(savedBudgets) }));
+      }
+    } catch (e) {
+      console.error('Error reading local cache', e);
+    }
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/bootstrap', { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (cancelled) return;
+
+        if (Array.isArray(data.transactions)) {
+          setTransactions(data.transactions);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(data.transactions));
+        }
+        if (data.budgets && typeof data.budgets === 'object') {
+          const mergedBudgets = { ...DEFAULT_BUDGETS, ...data.budgets };
+          setBudgets(mergedBudgets);
+          localStorage.setItem(BUDGET_STORAGE_KEY, JSON.stringify(mergedBudgets));
+        }
+        if (Array.isArray(data.chatMessages) && data.chatMessages.length > 0) {
+          setChatMessages(
+            data.chatMessages.map((m: { id: string; role: 'user' | 'assistant'; content: string; created_at?: string; functionResult?: { type: string; data: unknown } }) => ({
+              id: m.id,
+              role: m.role,
+              content: m.content,
+              timestamp: m.created_at ? formatTimeHM(new Date(m.created_at)) : formatTimeHM(),
+              functionResult: m.functionResult,
+            }))
+          );
+        }
+      } catch (err) {
+        console.error('Failed fetching bootstrap data from Supabase:', err);
+      } finally {
+        if (!cancelled) {
+          isLoadedRef.current = true;
+          setIsLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Sync to local storage hanya setelah pemuatan awal selesai
   useEffect(() => {
@@ -384,29 +438,55 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     setReportMonthFilter(newYear, newMonth);
   };
 
-  // --- CRUD Actions ---
+  // --- CRUD Actions (Optimistic UI + Real Supabase Persistence) ---
   const addTransaction = (txData: Omit<Transaction, 'id' | 'created_at' | 'updated_at'>) => {
     const now = new Date().toISOString();
     const newTx: Transaction = {
       ...txData,
-      id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: generateUuid(),
       created_at: now,
       updated_at: now,
     };
     setTransactions((prev) => [newTx, ...prev]);
     showToast('Transaksi berhasil disimpan');
+
+    fetch('/api/transactions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transaction: newTx }),
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(await res.text());
+      })
+      .catch((err) => {
+        console.error('Failed saving transaction to Supabase:', err);
+        showToast('Tersimpan lokal (gagal sinkron ke server)');
+      });
   };
 
   const addTransactions = (txsData: Omit<Transaction, 'id' | 'created_at' | 'updated_at'>[]) => {
     const now = new Date().toISOString();
-    const newTxs: Transaction[] = txsData.map((t, idx) => ({
+    const newTxs: Transaction[] = txsData.map((t) => ({
       ...t,
-      id: `tx-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+      id: generateUuid(),
       created_at: now,
       updated_at: now,
     }));
     setTransactions((prev) => [...newTxs, ...prev]);
     showToast(`${newTxs.length} transaksi berhasil disimpan!`);
+
+    fetch('/api/transactions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transactions: newTxs }),
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(await res.text());
+      })
+      .catch((err) => {
+        console.error('Failed saving batch transactions to Supabase:', err);
+        showToast('Tersimpan lokal (gagal sinkron ke server)');
+      });
   };
 
   const updateTransaction = (id: string, updated: Partial<Transaction>) => {
@@ -417,6 +497,19 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       )
     );
     showToast('Transaksi diperbarui');
+
+    fetch(`/api/transactions/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updated),
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(await res.text());
+      })
+      .catch((err) => {
+        console.error('Failed updating transaction in Supabase:', err);
+        showToast('Perubahan tersimpan lokal (gagal sinkron ke server)');
+      });
   };
 
   const restoreTransaction = (txToRestore: Transaction) => {
@@ -425,6 +518,14 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     );
     setDeletedTxBuffer((prev) => (prev?.id === txToRestore.id ? null : prev));
     showToast('Penghapusan dibatalkan');
+
+    fetch('/api/transactions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transaction: txToRestore }),
+    }).catch((err) => {
+      console.error('Failed restoring transaction to Supabase:', err);
+    });
   };
 
   const deleteTransaction = (id: string) => {
@@ -436,6 +537,16 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       label: 'Batalkan',
       onClick: () => restoreTransaction(target),
     });
+
+    fetch(`/api/transactions/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(await res.text());
+      })
+      .catch((err) => {
+        console.error('Failed deleting transaction from Supabase:', err);
+      });
   };
 
   const undoDelete = () => {
@@ -445,24 +556,39 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateBudget = (category: string, limit: number) => {
-    setBudgets((prev) => ({
-      ...prev,
-      [category]: limit,
-    }));
+    setBudgets((prev) => {
+      const merged = { ...prev, [category]: limit };
+      fetch('/api/budgets', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ budgets: { [category]: limit } }),
+      }).catch((err) => console.error('Failed updating budget in Supabase:', err));
+      return merged;
+    });
     showToast(`Anggaran ${category} diperbarui`);
   };
 
   const updateBudgets = (nextBudgets: Record<string, number>) => {
-    setBudgets((prev) => {
-      const merged = { ...prev };
-      Object.entries(nextBudgets).forEach(([cat, val]) => {
-        if (val > 0) {
-          merged[cat] = val;
-        }
-      });
-      return merged;
+    const cleaned: Record<string, number> = {};
+    Object.entries(nextBudgets).forEach(([cat, val]) => {
+      if (val > 0) {
+        cleaned[cat] = val;
+      }
     });
+
+    setBudgets((prev) => ({ ...prev, ...cleaned }));
     showToast('Batas anggaran berhasil diperbarui');
+
+    if (Object.keys(cleaned).length > 0) {
+      fetch('/api/budgets', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ budgets: cleaned }),
+      }).catch((err) => {
+        console.error('Failed updating budgets in Supabase:', err);
+        showToast('Anggaran tersimpan lokal (gagal sinkron ke server)');
+      });
+    }
   };
 
   const resetToDummy = () => {
@@ -697,12 +823,25 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       }
 
       const botMsg: ChatMessage = {
-        id: `msg-${Date.now() + 1}`,
+        id: generateUuid(),
         role: 'assistant',
         content: reply,
         timestamp: formatTimeHM(),
       };
       setChatMessages((prev) => [...prev, botMsg]);
+
+      fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: [
+            { role: 'user', content: userText },
+            { role: 'assistant', content: reply },
+          ],
+        }),
+      }).catch((err) => {
+        console.error('Failed saving chat messages to Supabase:', err);
+      });
     }, 600);
   };
 
@@ -710,6 +849,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     <FinanceContext.Provider
       value={{
         transactions,
+        isLoading,
         todayYMD,
 
         // 1. Dashboard

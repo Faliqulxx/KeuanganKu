@@ -62,6 +62,7 @@ create index if not exists idx_chat_messages_created_at
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
   new.updated_at = now();
@@ -84,7 +85,9 @@ create trigger trg_budgets_updated_at
 -- ----------------------------------------------------------------------------
 -- 5. View Ringkasan Bulanan (Untuk Beranda & Laporan)
 -- ----------------------------------------------------------------------------
-create or replace view public.monthly_summary as
+create or replace view public.monthly_summary
+with (security_invoker = true)
+as
 select
   to_char(date, 'YYYY-MM') as month,
   coalesce(sum(amount) filter (where type = 'income'), 0)::bigint as total_income,
