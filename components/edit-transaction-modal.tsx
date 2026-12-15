@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Transaction } from '@/lib/types';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '@/lib/categories';
 import { useFinance } from '@/lib/finance-context';
+import { formatThousandsInput, parseThousandsInput } from '@/lib/format';
 import { X, Trash2, Check } from 'lucide-react';
 
 interface EditTransactionModalProps {
@@ -16,15 +17,23 @@ export function EditTransactionModal({ transaction, onClose }: EditTransactionMo
 
   const [date, setDate] = useState(transaction.date);
   const [type, setType] = useState(transaction.type);
-  const [amount, setAmount] = useState(transaction.amount.toString());
+  const [amount, setAmount] = useState(() => formatThousandsInput(transaction.amount));
   const [category, setCategory] = useState(transaction.category);
   const [note, setNote] = useState(transaction.note);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const categories = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
 
   const handleSave = () => {
-    const parsedAmount = parseInt(amount, 10);
-    if (isNaN(parsedAmount) || parsedAmount <= 0) return;
+    const parsedAmount = parseThousandsInput(amount);
+    if (!parsedAmount || parsedAmount <= 0) return;
 
     updateTransaction(transaction.id, {
       date,
@@ -43,8 +52,14 @@ export function EditTransactionModal({ transaction, onClose }: EditTransactionMo
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex flex-col justify-end sm:justify-center p-0 sm:p-4">
-      <div className="bg-[var(--surface-app)] w-full sm:max-w-md mx-auto rounded-t-3xl sm:rounded-3xl neu-floating p-5 space-y-4 animate-in slide-in-from-bottom-6 duration-300">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex flex-col justify-end sm:justify-center p-0 sm:p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-[var(--surface-app)] w-full sm:max-w-md mx-auto rounded-t-3xl sm:rounded-3xl neu-floating p-5 space-y-4 animate-in slide-in-from-bottom-6 duration-300"
+      >
         <div className="flex items-center justify-between pb-3 border-b border-[var(--neu-border)]">
           <h3 className="font-extrabold text-neutral-900 dark:text-neutral-100 text-base">
             Edit Transaksi
@@ -95,9 +110,11 @@ export function EditTransactionModal({ transaction, onClose }: EditTransactionMo
             Nominal (Rp)
           </label>
           <input
-            type="number"
+            type="text"
+            inputMode="numeric"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            placeholder="0"
+            onChange={(e) => setAmount(formatThousandsInput(e.target.value))}
             className="w-full text-xl font-black px-3.5 py-2.5 rounded-2xl neu-sunken text-neutral-900 dark:text-neutral-100 focus:outline-none"
           />
         </div>
@@ -112,7 +129,7 @@ export function EditTransactionModal({ transaction, onClose }: EditTransactionMo
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full text-xs font-bold px-3 py-2.5 rounded-2xl neu-sunken text-neutral-900 dark:text-neutral-100 focus:outline-none"
+              className="w-full text-xs font-bold px-3 py-2.5 rounded-2xl neu-sunken text-neutral-900 dark:text-neutral-100 dark:[color-scheme:dark] focus:outline-none"
             />
           </div>
 

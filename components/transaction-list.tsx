@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { Transaction } from '@/lib/types';
-import { formatDateIndo } from '@/lib/format';
+import { formatDateIndo, formatLocalYMD, getDaysAgoYMD } from '@/lib/format';
 import { TransactionCard } from './transaction-card';
 import { EditTransactionModal } from './edit-transaction-modal';
 import { Calendar, Download, Filter, Plus, RotateCcw } from 'lucide-react';
@@ -15,31 +15,26 @@ interface TransactionListProps {
   limit?: number;
 }
 
-function formatLocalYMD(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function getDefaultDateRange(): { start: string; end: string } {
-  const today = formatLocalYMD(new Date());
-  return {
-    start: today,
-    end: today,
-  };
-}
-
 export function TransactionList({ transactions, showFilters = true, limit }: TransactionListProps) {
-  const { exportCsv } = useFinance();
+  const { exportTransactionsCsv, todayYMD } = useFinance();
   const [defaultRange, setDefaultRange] = useState<{ start: string; end: string }>({ start: '', end: '' });
+  const [presetDates, setPresetDates] = useState<{ weekStart: string; monthStart: string }>({
+    weekStart: '',
+    monthStart: '',
+  });
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
 
   useEffect(() => {
-    const range = getDefaultDateRange();
+    const now = new Date();
+    const today = formatLocalYMD(now);
+    const range = { start: today, end: today };
     setDefaultRange(range);
+    setPresetDates({
+      weekStart: getDaysAgoYMD(6, now),
+      monthStart: formatLocalYMD(new Date(now.getFullYear(), now.getMonth(), 1)),
+    });
     setStartDate(range.start);
     setEndDate(range.end);
   }, []);
@@ -115,9 +110,17 @@ export function TransactionList({ transactions, showFilters = true, limit }: Tra
 
               <button
                 type="button"
-                onClick={exportCsv}
+                onClick={() => {
+                  const label =
+                    startDate && endDate
+                      ? startDate === endDate
+                        ? startDate
+                        : `${startDate}_sd_${endDate}`
+                      : startDate || endDate || 'semua';
+                  exportTransactionsCsv(filteredTransactions, label);
+                }}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl neu-button text-[11px] font-bold text-neutral-700 dark:text-neutral-300 transition"
-                title="Unduh file CSV"
+                title="Unduh file CSV sesuai filter tanggal"
               >
                 <Download className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
                 <span>CSV</span>
@@ -152,6 +155,36 @@ export function TransactionList({ transactions, showFilters = true, limit }: Tra
               />
             </label>
           </div>
+
+          {defaultRange.start && (
+            <div className="grid grid-cols-4 gap-1.5 pt-0.5">
+              {[
+                { label: 'Hari Ini', start: defaultRange.start, end: defaultRange.end },
+                { label: '7 Hari', start: presetDates.weekStart, end: defaultRange.end },
+                { label: 'Bulan Ini', start: presetDates.monthStart, end: defaultRange.end },
+                { label: 'Semua', start: '', end: '' },
+              ].map((preset) => {
+                const isActive = startDate === preset.start && endDate === preset.end;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      setStartDate(preset.start);
+                      setEndDate(preset.end);
+                    }}
+                    className={`py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition-all ${
+                      isActive
+                        ? 'neu-sunken text-orange-600 dark:text-orange-400'
+                        : 'neu-button text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -183,7 +216,7 @@ export function TransactionList({ transactions, showFilters = true, limit }: Tra
             <div key={dateKey} className="space-y-2">
               <div className="flex items-center justify-between px-1">
                 <span className="text-xs font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
-                  {formatDateIndo(dateKey)}
+                  {formatDateIndo(dateKey, todayYMD)}
                 </span>
                 <span className="text-[11px] text-neutral-400 font-bold">
                   {items.length} transaksi

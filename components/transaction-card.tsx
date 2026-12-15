@@ -18,9 +18,21 @@ export function TransactionCard({ transaction, onClick }: TransactionCardProps) 
   return (
     <div
       onClick={onClick}
-      role="button"
-      tabIndex={0}
-      className="flex items-center justify-between p-3.5 rounded-2xl neu-button cursor-pointer group text-left transition-all duration-200"
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      className={`flex items-center justify-between p-3.5 rounded-2xl neu-button group text-left transition-all duration-200 ${
+        onClick ? 'cursor-pointer' : ''
+      }`}
     >
       <div className="flex items-center gap-3 min-w-0">
         {/* Sunken Neumorphic Icon Well with Flat Vector Icon */}

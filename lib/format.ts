@@ -7,15 +7,63 @@ export function formatRupiah(amount: number): string {
   return `Rp${formatted}`;
 }
 
-export function formatDateIndo(dateStr: string): string {
+export function formatThousandsInput(value: string | number): string {
+  const digits = String(value ?? '').replace(/\D/g, '').replace(/^0+/, '');
+  if (!digits) return '';
+  return Number(digits).toLocaleString('id-ID');
+}
+
+export function parseThousandsInput(value: string): number {
+  const digits = value.replace(/\D/g, '');
+  if (!digits) return 0;
+  return parseInt(digits, 10) || 0;
+}
+
+export function formatLocalYMD(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function formatMonthYM(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  return `${year}-${month}`;
+}
+
+export function getTodayYMD(): string {
+  return formatLocalYMD(new Date());
+}
+
+export function getDaysAgoYMD(daysAgo: number, baseDate?: Date): string {
+  const ref = baseDate ?? new Date();
+  return formatLocalYMD(new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() - daysAgo));
+}
+
+export function formatTimeHM(date?: Date): string {
+  const d = date ?? new Date();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+export function getYesterdayFromYMD(todayStr: string): string {
+  const parts = todayStr.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return '';
+  return formatLocalYMD(new Date(parts[0], parts[1] - 1, parts[2] - 1));
+}
+
+export function formatDateIndo(dateStr: string, todayStr?: string): string {
   if (!dateStr) return '';
 
-  // Specific check for today and yesterday relative to PRD date (2026-11-07)
-  if (dateStr === '2026-11-07') {
-    return 'Hari ini';
-  }
-  if (dateStr === '2026-11-06') {
-    return 'Kemarin';
+  if (todayStr) {
+    if (dateStr === todayStr) {
+      return 'Hari ini';
+    }
+    if (dateStr === getYesterdayFromYMD(todayStr)) {
+      return 'Kemarin';
+    }
   }
 
   const parts = dateStr.split('-');

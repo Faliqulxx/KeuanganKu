@@ -1,27 +1,31 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useFinance } from '@/lib/finance-context';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '@/lib/categories';
 import { BottomNav } from '@/components/bottom-nav';
 import { mockReceiptScan, SAMPLE_RECEIPTS, ReceiptResult, ParsedItem } from '@/lib/mock-parser';
 import { PreviewCards } from '@/components/preview-cards';
-import { formatRupiah } from '@/lib/format';
+import { formatRupiah, getTodayYMD, formatThousandsInput, parseThousandsInput } from '@/lib/format';
 import { Camera, Check, Sparkles, Layers, FileText, ArrowDownLeft, ArrowUpRight, UploadCloud, Store } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 export default function TambahPage() {
   const router = useRouter();
-  const { addTransaction, addTransactions, showToast } = useFinance();
+  const { addTransaction, addTransactions, showToast, todayYMD } = useFinance();
 
   const [activeTab, setActiveTab] = useState<'manual' | 'receipt'>('manual');
 
   // Manual form state
   const [type, setType] = useState<'expense' | 'income'>('expense');
   const [amount, setAmount] = useState('');
-  const [date, setDate] = useState('2026-11-07');
+  const [date, setDate] = useState('');
   const [category, setCategory] = useState('Makanan');
   const [note, setNote] = useState('');
+
+  useEffect(() => {
+    setDate(getTodayYMD());
+  }, []);
 
   // Receipt state
   const [isScanning, setIsScanning] = useState(false);
@@ -34,14 +38,14 @@ export default function TambahPage() {
 
   const handleManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsedAmount = parseInt(amount, 10);
+    const parsedAmount = parseThousandsInput(amount);
     if (!parsedAmount || parsedAmount <= 0) {
       showToast('Mohon masukkan nominal yang valid (> 0)');
       return;
     }
 
     addTransaction({
-      date,
+      date: date || getTodayYMD(),
       type,
       amount: parsedAmount,
       category,
@@ -187,10 +191,10 @@ export default function TambahPage() {
                   Rp
                 </span>
                 <input
-                  type="number"
+                  type="text"
                   inputMode="numeric"
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
+                  onChange={(e) => setAmount(formatThousandsInput(e.target.value))}
                   placeholder="0"
                   required
                   className="w-full text-2xl font-black pl-12 pr-4 py-2.5 bg-transparent text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-300 dark:placeholder:text-neutral-700 focus:outline-none"
@@ -209,7 +213,7 @@ export default function TambahPage() {
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
                   required
-                  className="w-full text-xs font-bold px-3 py-2.5 rounded-xl neu-sunken text-neutral-900 dark:text-neutral-100 focus:outline-none"
+                  className="w-full text-xs font-bold px-3 py-2.5 rounded-xl neu-sunken text-neutral-900 dark:text-neutral-100 dark:[color-scheme:dark] focus:outline-none"
                 />
               </div>
 
@@ -296,7 +300,7 @@ export default function TambahPage() {
                               {s.merchant}
                             </span>
                             <span className="text-[10px] text-neutral-400 dark:text-neutral-500 font-medium">
-                              {s.items.length} item • {s.date}
+                              {s.items.length} item • {todayYMD || s.date}
                             </span>
                           </div>
                         </div>
@@ -422,7 +426,7 @@ export default function TambahPage() {
                   <button
                     type="button"
                     onClick={handleProcessReceiptConfirm}
-                    className="flex-2 py-3 px-4 rounded-2xl neu-primary-btn text-xs font-extrabold flex items-center justify-center gap-2"
+                    className="flex-[2] py-3 px-4 rounded-2xl neu-primary-btn text-xs font-extrabold flex items-center justify-center gap-2"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     Lanjut ke Pratinjau ({receiptMode === 'single' ? '1 Transaksi' : `${receiptResult.items.length} Item`})

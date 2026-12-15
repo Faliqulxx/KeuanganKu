@@ -3,7 +3,16 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { Transaction, MonthSummary, ChatMessage, DateFilter, DateFilterMode, CategoryBudgetStatus } from './types';
 import { INITIAL_TRANSACTIONS, INITIAL_CHAT_MESSAGES } from './dummy-data';
-import { formatRupiah, formatDateIndo, formatMonthYear } from './format';
+import {
+  formatRupiah,
+  formatDateIndo,
+  formatMonthYear,
+  formatLocalYMD,
+  formatMonthYM,
+  getTodayYMD,
+  getDaysAgoYMD,
+  formatTimeHM,
+} from './format';
 
 const DEFAULT_BUDGETS: Record<string, number> = {
   Makanan: 1500000,
@@ -16,6 +25,7 @@ const DEFAULT_BUDGETS: Record<string, number> = {
 
 interface FinanceContextType {
   transactions: Transaction[];
+  todayYMD: string;
   
   // 1. Dashboard Operational Period
   dashboardPeriod: string; // 'YYYY-MM'
@@ -43,6 +53,7 @@ interface FinanceContextType {
   goToNextReportMonth: () => void;
   reportSummary: MonthSummary;
   exportReportCsv: () => void;
+  exportTransactionsCsv: (list: Transaction[], filenameLabel?: string) => void;
   exportCsv: () => void; // alias for exportReportCsv
 
   // CRUD & Budget
@@ -54,6 +65,7 @@ interface FinanceContextType {
   canUndo: boolean;
   budgets: Record<string, number>;
   updateBudget: (category: string, limit: number) => void;
+  updateBudgets: (nextBudgets: Record<string, number>) => void;
   toast: { message: string; action?: { label: string; onClick: () => void } } | null;
   showToast: (message: string, action?: { label: string; onClick: () => void }) => void;
   chatMessages: ChatMessage[];
@@ -189,9 +201,26 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   // Selalu inisialisasi dengan INITIAL_TRANSACTIONS agar HTML SSR identik dengan render pertama klien
   const [transactions, setTransactions] = useState<Transaction[]>(INITIAL_TRANSACTIONS);
   const [budgets, setBudgets] = useState<Record<string, number>>(DEFAULT_BUDGETS);
+  const [todayYMD, setTodayYMD] = useState<string>('');
   const isLoadedRef = React.useRef(false);
 
-  // Muat data dari localStorage HANYA setelah mount di klien untuk menghindari Hydration Mismatch
+  // 1. Dashboard Operational Period (SSR fallback, disinkronkan ke bulan asli saat mount)
+  const [dashboardPeriod, setDashboardPeriod] = useState<string>('2026-11');
+
+  // 2. Transaction Page Period (SSR fallback, disinkronkan ke bulan asli saat mount)
+  const [transactionPeriod, setTransactionPeriod] = useState<string>('2026-11');
+
+  // 3. Report Analysis Period (Independent state for Laporan & CSV export)
+  const [reportPeriod, setReportPeriod] = useState<DateFilter>({
+    mode: 'month',
+    year: 2026,
+    month: 11,
+    startDate: '2026-11-01',
+    endDate: '2026-11-30',
+    label: 'November 2026',
+  });
+
+  // Muat data dari localStorage & sinkronkan tanggal asli perangkat setelah mount di klien
   useEffect(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -207,23 +236,27 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     } finally {
       isLoadedRef.current = true;
     }
+
+    const now = new Date();
+    const realToday = formatLocalYMD(now);
+    const realYM = formatMonthYM(now);
+    const realYear = now.getFullYear();
+    const realMonth = now.getMonth() + 1;
+    const mStr = String(realMonth).padStart(2, '0');
+    const lastDay = new Date(realYear, realMonth, 0).getDate();
+
+    setTodayYMD(realToday);
+    setDashboardPeriod(realYM);
+    setTransactionPeriod(realYM);
+    setReportPeriod({
+      mode: 'month',
+      year: realYear,
+      month: realMonth,
+      startDate: `${realYear}-${mStr}-01`,
+      endDate: `${realYear}-${mStr}-${String(lastDay).padStart(2, '0')}`,
+      label: `${MONTH_NAMES[realMonth - 1]} ${realYear}`,
+    });
   }, []);
-
-  // 1. Dashboard Operational Period (Default: bulan berjalan November 2026)
-  const [dashboardPeriod, setDashboardPeriod] = useState<string>('2026-11');
-
-  // 2. Transaction Page Period (Default: bulan berjalan November 2026)
-  const [transactionPeriod, setTransactionPeriod] = useState<string>('2026-11');
-
-  // 3. Report Analysis Period (Independent state for Laporan & CSV export)
-  const [reportPeriod, setReportPeriod] = useState<DateFilter>({
-    mode: 'month',
-    year: 2026,
-    month: 11,
-    startDate: '2026-11-01',
-    endDate: '2026-11-30',
-    label: 'November 2026',
-  });
 
   const [deletedTxBuffer, setDeletedTxBuffer] = useState<Transaction | null>(null);
   const [toast, setToast] = useState<{ message: string; action?: { label: string; onClick: () => void } } | null>(null);
@@ -294,13 +327,14 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   };
 
   const setReportDateRangeFilter = (startDate: string, endDate: string, customLabel?: string) => {
-    const startFormatted = formatDateIndo(startDate);
-    const endFormatted = formatDateIndo(endDate);
+    const startFormatted = formatDateIndo(startDate, todayYMD);
+    const endFormatted = formatDateIndo(endDate, todayYMD);
     const label = customLabel || `${startFormatted} – ${endFormatted}`;
+    const now = new Date();
     setReportPeriod({
       mode: 'range',
-      year: parseInt(startDate.slice(0, 4), 10) || 2026,
-      month: parseInt(startDate.slice(5, 7), 10) || 11,
+      year: parseInt(startDate.slice(0, 4), 10) || now.getFullYear(),
+      month: parseInt(startDate.slice(5, 7), 10) || now.getMonth() + 1,
       startDate,
       endDate,
       label,
@@ -319,12 +353,13 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   };
 
   const setReportAllFilter = () => {
+    const now = new Date();
     setReportPeriod({
       mode: 'all',
-      year: 2026,
-      month: 11,
+      year: now.getFullYear(),
+      month: now.getMonth() + 1,
       startDate: '2020-01-01',
-      endDate: '2030-12-31',
+      endDate: '2099-12-31',
       label: 'Semua Periode',
     });
   };
@@ -351,10 +386,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
   // --- CRUD Actions ---
   const addTransaction = (txData: Omit<Transaction, 'id' | 'created_at' | 'updated_at'>) => {
-    const now = '2026-11-07T14:30:00Z';
+    const now = new Date().toISOString();
     const newTx: Transaction = {
       ...txData,
-      id: `tx-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+      id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       created_at: now,
       updated_at: now,
     };
@@ -363,10 +398,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   };
 
   const addTransactions = (txsData: Omit<Transaction, 'id' | 'created_at' | 'updated_at'>[]) => {
-    const now = '2026-11-07T14:30:00Z';
+    const now = new Date().toISOString();
     const newTxs: Transaction[] = txsData.map((t, idx) => ({
       ...t,
-      id: `tx-${Date.now()}-${idx}-${Math.random().toString(36).substr(2, 5)}`,
+      id: `tx-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
       created_at: now,
       updated_at: now,
     }));
@@ -375,12 +410,21 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateTransaction = (id: string, updated: Partial<Transaction>) => {
+    const now = new Date().toISOString();
     setTransactions((prev) =>
       prev.map((tx) =>
-        tx.id === id ? { ...tx, ...updated, updated_at: '2026-11-07T14:30:00Z' } : tx
+        tx.id === id ? { ...tx, ...updated, updated_at: now } : tx
       )
     );
     showToast('Transaksi diperbarui');
+  };
+
+  const restoreTransaction = (txToRestore: Transaction) => {
+    setTransactions((prev) =>
+      prev.some((t) => t.id === txToRestore.id) ? prev : [txToRestore, ...prev]
+    );
+    setDeletedTxBuffer((prev) => (prev?.id === txToRestore.id ? null : prev));
+    showToast('Penghapusan dibatalkan');
   };
 
   const deleteTransaction = (id: string) => {
@@ -390,15 +434,13 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     setTransactions((prev) => prev.filter((t) => t.id !== id));
     showToast('Transaksi dihapus', {
       label: 'Batalkan',
-      onClick: () => undoDelete(),
+      onClick: () => restoreTransaction(target),
     });
   };
 
   const undoDelete = () => {
     if (deletedTxBuffer) {
-      setTransactions((prev) => [deletedTxBuffer, ...prev]);
-      setDeletedTxBuffer(null);
-      showToast('Penghapusan dibatalkan');
+      restoreTransaction(deletedTxBuffer);
     }
   };
 
@@ -410,12 +452,27 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     showToast(`Anggaran ${category} diperbarui`);
   };
 
+  const updateBudgets = (nextBudgets: Record<string, number>) => {
+    setBudgets((prev) => {
+      const merged = { ...prev };
+      Object.entries(nextBudgets).forEach(([cat, val]) => {
+        if (val > 0) {
+          merged[cat] = val;
+        }
+      });
+      return merged;
+    });
+    showToast('Batas anggaran berhasil diperbarui');
+  };
+
   const resetToDummy = () => {
+    const now = new Date();
+    const ym = formatMonthYM(now);
     setTransactions(INITIAL_TRANSACTIONS);
     setBudgets(DEFAULT_BUDGETS);
-    setDashboardPeriod('2026-11');
-    setTransactionPeriod('2026-11');
-    setReportMonthFilter(2026, 11);
+    setDashboardPeriod(ym);
+    setTransactionPeriod(ym);
+    setReportMonthFilter(now.getFullYear(), now.getMonth() + 1);
     showToast('Data direset ke contoh awal');
   };
 
@@ -464,10 +521,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   }, [transactions, reportPeriod, budgets]);
 
   // =========================================================================
-  // 4. EXPORT REPORT CSV (Strictly exports active report period)
+  // 4. EXPORT CSV HELPERS (Supports custom transaction list & report period)
   // =========================================================================
-  const exportReportCsv = () => {
-    const targetData = reportSummary.filteredTransactions;
+  const exportTransactionsCsv = (targetData: Transaction[], filenameLabel = 'semua') => {
     const headers = ['ID', 'Tanggal', 'Jenis', 'Nominal', 'Kategori', 'Keterangan', 'Sumber'];
     const rows = targetData.map((t) => [
       t.id,
@@ -484,14 +540,18 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    
-    // Clean safe filename
-    const safeLabel = reportPeriod.label.replace(/[^a-zA-Z0-9_-]/g, '_');
-    link.setAttribute('download', `transaksi_laporan_${safeLabel}.csv`);
+
+    const safeLabel = filenameLabel.replace(/[^a-zA-Z0-9_-]/g, '_');
+    link.setAttribute('download', `transaksi_${safeLabel}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    showToast(`File CSV Laporan (${reportPeriod.label}) berhasil diunduh!`);
+    URL.revokeObjectURL(url);
+    showToast(`File CSV (${filenameLabel}) berhasil diunduh!`);
+  };
+
+  const exportReportCsv = () => {
+    exportTransactionsCsv(reportSummary.filteredTransactions, `laporan_${reportPeriod.label}`);
   };
 
   // =========================================================================
@@ -502,7 +562,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       id: `msg-${Date.now()}`,
       role: 'user',
       content: userText,
-      timestamp: '14:28',
+      timestamp: formatTimeHM(),
     };
 
     setChatMessages((prev) => [...prev, userMsg]);
@@ -510,78 +570,93 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     setTimeout(() => {
       const lower = userText.toLowerCase();
       let reply = '';
+      const now = new Date();
+      const realToday = formatLocalYMD(now);
+      const start7Days = getDaysAgoYMD(6, now);
+      const start30Days = getDaysAgoYMD(29, now);
+      const currentYear = now.getFullYear();
+      const yearMatch = lower.match(/\b(20\d{2})\b/);
+      const targetYear = yearMatch ? parseInt(yearMatch[1], 10) : currentYear;
 
       // Helper for sum
       const getSum = (txs: Transaction[], type: 'income' | 'expense') =>
         txs.filter((t) => t.type === type).reduce((acc, t) => acc + t.amount, 0);
 
-      // Question 1: Perbandingan Oktober dan November
+      // Question 1: Perbandingan dua bulan berdasarkan nama bulan
+      const matchedMonths = MONTH_NAMES
+        .map((name, idx) => ({ name, num: idx + 1, pos: lower.indexOf(name.toLowerCase()) }))
+        .filter((m) => m.pos !== -1)
+        .sort((a, b) => a.pos - b.pos);
+
       if (
         (lower.includes('bandingkan') || lower.includes('perbandingan') || lower.includes('dibanding')) &&
-        lower.includes('oktober') &&
-        lower.includes('november')
+        matchedMonths.length >= 2
       ) {
-        const oktTxs = transactions.filter((t) => t.date.startsWith('2026-10'));
-        const novTxs = transactions.filter((t) => t.date.startsWith('2026-11'));
+        const m1 = matchedMonths[0];
+        const m2 = matchedMonths[1];
+        const m1Key = `${targetYear}-${String(m1.num).padStart(2, '0')}`;
+        const m2Key = `${targetYear}-${String(m2.num).padStart(2, '0')}`;
 
-        const oktExp = getSum(oktTxs, 'expense');
-        const novExp = getSum(novTxs, 'expense');
-        const diff = novExp - oktExp;
-        const diffPercent = oktExp > 0 ? Math.round((Math.abs(diff) / oktExp) * 100) : 0;
+        const m1Exp = getSum(transactions.filter((t) => t.date.startsWith(m1Key)), 'expense');
+        const m2Exp = getSum(transactions.filter((t) => t.date.startsWith(m2Key)), 'expense');
+        const diff = m2Exp - m1Exp;
+        const diffPercent = m1Exp > 0 ? Math.round((Math.abs(diff) / m1Exp) * 100) : 0;
 
         if (diff < 0) {
-          reply = `Perbandingan pengeluaran:\n• **Oktober 2026**: ${formatRupiah(oktExp)}\n• **November 2026**: ${formatRupiah(novExp)}\n\nPengeluaran bulan November **lebih hemat ${formatRupiah(Math.abs(diff))} (-${diffPercent}%)** dibandingkan bulan Oktober.`;
+          reply = `Perbandingan pengeluaran:\n• **${m1.name} ${targetYear}**: ${formatRupiah(m1Exp)}\n• **${m2.name} ${targetYear}**: ${formatRupiah(m2Exp)}\n\nPengeluaran bulan ${m2.name} **lebih hemat ${formatRupiah(Math.abs(diff))} (-${diffPercent}%)** dibandingkan bulan ${m1.name}.`;
         } else {
-          reply = `Perbandingan pengeluaran:\n• **Oktober 2026**: ${formatRupiah(oktExp)}\n• **November 2026**: ${formatRupiah(novExp)}\n\nPengeluaran bulan November **naik ${formatRupiah(diff)} (+${diffPercent}%)** dibandingkan bulan Oktober.`;
+          reply = `Perbandingan pengeluaran:\n• **${m1.name} ${targetYear}**: ${formatRupiah(m1Exp)}\n• **${m2.name} ${targetYear}**: ${formatRupiah(m2Exp)}\n\nPengeluaran bulan ${m2.name} **naik ${formatRupiah(diff)} (+${diffPercent}%)** dibandingkan bulan ${m1.name}.`;
         }
       }
       // Question 2: 7 Hari Terakhir
       else if (lower.includes('7 hari') || lower.includes('seminggu')) {
         const txs7 = transactions.filter(
-          (t) => t.date >= '2026-11-01' && t.date <= '2026-11-07' && t.type === 'expense'
+          (t) => t.date >= start7Days && t.date <= realToday && t.type === 'expense'
         );
         const total7 = txs7.reduce((acc, t) => acc + t.amount, 0);
-        reply = `Total pengeluaran Anda selama **7 hari terakhir** (1 – 7 Nov 2026) adalah **${formatRupiah(total7)}** dari ${txs7.length} transaksi.`;
+        reply = `Total pengeluaran Anda selama **7 hari terakhir** (${formatDateIndo(start7Days)} – ${formatDateIndo(realToday)}) adalah **${formatRupiah(total7)}** dari ${txs7.length} transaksi.`;
       }
       // Question 3: 30 Hari Terakhir
       else if (lower.includes('30 hari') || lower.includes('sebulan terakhir')) {
         const txs30 = transactions.filter(
-          (t) => t.date >= '2026-10-09' && t.date <= '2026-11-07' && t.type === 'expense'
+          (t) => t.date >= start30Days && t.date <= realToday && t.type === 'expense'
         );
         const total30 = txs30.reduce((acc, t) => acc + t.amount, 0);
-        reply = `Total pengeluaran Anda selama **30 hari terakhir** adalah **${formatRupiah(total30)}**.`;
+        reply = `Total pengeluaran Anda selama **30 hari terakhir** (${formatDateIndo(start30Days)} – ${formatDateIndo(realToday)}) adalah **${formatRupiah(total30)}**.`;
       }
-      // Question 4: Sepanjang tahun 2026 / tahunan
-      else if (lower.includes('sepanjang tahun') || lower.includes('tahun 2026') || lower.includes('total tahun')) {
-        const txs2026 = transactions.filter((t) => t.date.startsWith('2026-'));
-        const inc2026 = getSum(txs2026, 'income');
-        const exp2026 = getSum(txs2026, 'expense');
-        const bal2026 = inc2026 - exp2026;
+      // Question 4: Sepanjang tahun / tahunan
+      else if (lower.includes('sepanjang tahun') || lower.includes(`tahun ${targetYear}`) || lower.includes('total tahun')) {
+        const txsYear = transactions.filter((t) => t.date.startsWith(`${targetYear}-`));
+        const incYear = getSum(txsYear, 'income');
+        const expYear = getSum(txsYear, 'expense');
+        const balYear = incYear - expYear;
 
         if (lower.includes('masuk') || lower.includes('pemasukan') || lower.includes('gaji')) {
-          reply = `Total pemasukan Anda **sepanjang tahun 2026** tercatat sebesar **${formatRupiah(inc2026)}**.`;
+          reply = `Total pemasukan Anda **sepanjang tahun ${targetYear}** tercatat sebesar **${formatRupiah(incYear)}**.`;
         } else if (lower.includes('keluar') || lower.includes('pengeluaran')) {
-          reply = `Total pengeluaran Anda **sepanjang tahun 2026** adalah sebesar **${formatRupiah(exp2026)}**.`;
+          reply = `Total pengeluaran Anda **sepanjang tahun ${targetYear}** adalah sebesar **${formatRupiah(expYear)}**.`;
         } else {
-          reply = `Rekap keuangan Anda **sepanjang tahun 2026**:\n• Total Pemasukan: **${formatRupiah(inc2026)}**\n• Total Pengeluaran: **${formatRupiah(exp2026)}**\n• Akumulasi Saldo Bersih: **${formatRupiah(bal2026)}**.`;
+          reply = `Rekap keuangan Anda **sepanjang tahun ${targetYear}**:\n• Total Pemasukan: **${formatRupiah(incYear)}**\n• Total Pengeluaran: **${formatRupiah(expYear)}**\n• Akumulasi Saldo Bersih: **${formatRupiah(balYear)}**.`;
         }
       }
-      // Question 5: Bulan Oktober secara spesifik
-      else if (lower.includes('oktober')) {
-        const oktTxs = transactions.filter((t) => t.date.startsWith('2026-10'));
-        const expOkt = getSum(oktTxs, 'expense');
-        const incOkt = getSum(oktTxs, 'income');
-        reply = `Pada bulan **Oktober 2026**, total pengeluaran Anda adalah **${formatRupiah(expOkt)}** dan total pemasukan **${formatRupiah(incOkt)}** (Saldo: ${formatRupiah(incOkt - expOkt)}).`;
+      // Question 5: Pertanyaan bulan spesifik (Januari s/d Desember)
+      else if (matchedMonths.length === 1) {
+        const m = matchedMonths[0];
+        const mKey = `${targetYear}-${String(m.num).padStart(2, '0')}`;
+        const mTxs = transactions.filter((t) => t.date.startsWith(mKey));
+        const expM = getSum(mTxs, 'expense');
+        const incM = getSum(mTxs, 'income');
+        reply = `Pada bulan **${m.name} ${targetYear}**, total pengeluaran Anda adalah **${formatRupiah(expM)}** dan total pemasukan **${formatRupiah(incM)}** (Selisih: ${formatRupiah(incM - expM)}).`;
       }
-      // Question 6: Hari ini (7 Nov 2026)
+      // Question 6: Hari ini (tanggal asli perangkat)
       else if (lower.includes('hari ini')) {
-        const todayTxs = transactions.filter((t) => t.date === '2026-11-07' && t.type === 'expense');
+        const todayTxs = transactions.filter((t) => t.date === realToday && t.type === 'expense');
         const todayTotal = todayTxs.reduce((sum, t) => sum + t.amount, 0);
         if (todayTotal > 0) {
           const itemsStr = todayTxs.map((t) => `${t.note} (${formatRupiah(t.amount)})`).join(', ');
-          reply = `Hari ini Anda telah mengeluarkan total **${formatRupiah(todayTotal)}** untuk: ${itemsStr}.`;
+          reply = `Hari ini (${formatDateIndo(realToday)}) Anda telah mengeluarkan total **${formatRupiah(todayTotal)}** untuk: ${itemsStr}.`;
         } else {
-          reply = 'Hari ini belum ada pengeluaran yang tercatat.';
+          reply = `Hari ini (${formatDateIndo(realToday)}) belum ada pengeluaran yang tercatat.`;
         }
       }
       // Question 7: Anggaran / Budget
@@ -596,14 +671,13 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           reply = 'Semua pos anggaran kategori Anda pada bulan berjalan masih dalam status **Aman** (di bawah 75%).';
         }
       }
-      // Question 8: Bulan berjalan (November 2026) / Paling boros
+      // Question 8: Bulan berjalan / Paling boros
       else if (lower.includes('boros') || lower.includes('paling banyak')) {
-        const novSummary = dashboardSummary;
-        if (novSummary.byCategory.length > 0) {
-          const top = novSummary.byCategory[0];
-          reply = `Pada bulan berjalan (${novSummary.periodLabel}), pengeluaran terbesarmu ada di kategori **${top.category}** sebesar **${formatRupiah(top.total)}** (${top.percentage}% dari total).`;
+        if (dashboardSummary.byCategory.length > 0) {
+          const top = dashboardSummary.byCategory[0];
+          reply = `Pada bulan berjalan (${dashboardSummary.periodLabel}), pengeluaran terbesarmu ada di kategori **${top.category}** sebesar **${formatRupiah(top.total)}** (${top.percentage}% dari total).`;
         } else {
-          reply = 'Belum ada data pengeluaran untuk bulan ini.';
+          reply = `Belum ada data pengeluaran untuk bulan ${dashboardSummary.periodLabel}.`;
         }
       }
       // Question 9: Saldo Akumulatif (Diteruskan)
@@ -616,9 +690,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           lower.split(' ').some((word) => word.length > 3 && t.note.toLowerCase().includes(word))
         );
         if (match) {
-          reply = `Terakhir kali tercatat transaksi **${match.note}** pada **${formatDateIndo(match.date)}** sebesar **${formatRupiah(match.amount)}** (${match.type === 'income' ? 'Masuk' : 'Keluar'}).`;
+          reply = `Terakhir kali tercatat transaksi **${match.note}** pada **${formatDateIndo(match.date, realToday)}** sebesar **${formatRupiah(match.amount)}** (${match.type === 'income' ? 'Masuk' : 'Keluar'}).`;
         } else {
-          reply = `Berdasarkan data bulan berjalan (${dashboardSummary.periodLabel}), total pemasukan adalah **${formatRupiah(dashboardSummary.income)}** dan pengeluaran **${formatRupiah(dashboardSummary.expense)}**. Anda juga dapat menanyakan perbandingan bulan lalu atau rekap tahunan.`;
+          reply = `Berdasarkan data bulan berjalan (${dashboardSummary.periodLabel}), total pemasukan adalah **${formatRupiah(dashboardSummary.income)}** dan pengeluaran **${formatRupiah(dashboardSummary.expense)}**. Anda juga dapat menanyakan perbandingan antarbulan atau rekap tahunan.`;
         }
       }
 
@@ -626,7 +700,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         id: `msg-${Date.now() + 1}`,
         role: 'assistant',
         content: reply,
-        timestamp: '14:28',
+        timestamp: formatTimeHM(),
       };
       setChatMessages((prev) => [...prev, botMsg]);
     }, 600);
@@ -636,6 +710,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     <FinanceContext.Provider
       value={{
         transactions,
+        todayYMD,
 
         // 1. Dashboard
         dashboardPeriod,
@@ -663,6 +738,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         goToNextReportMonth,
         reportSummary,
         exportReportCsv,
+        exportTransactionsCsv,
         exportCsv: exportReportCsv,
 
         // Common
@@ -674,6 +750,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         canUndo: !!deletedTxBuffer,
         budgets,
         updateBudget,
+        updateBudgets,
         toast,
         showToast,
         chatMessages,

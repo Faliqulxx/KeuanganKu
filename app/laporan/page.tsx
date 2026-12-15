@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useFinance } from '@/lib/finance-context';
-import { formatRupiah } from '@/lib/format';
+import { formatRupiah, formatLocalYMD } from '@/lib/format';
 import { BottomNav } from '@/components/bottom-nav';
 import { CategoryPieChart } from '@/components/charts/category-pie-chart';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -31,8 +31,13 @@ const DUMMY_INSIGHTS = [
   'Total pengeluaran terpantau stabil tanpa anomali lonjakan pengeluaran mendadak. Pos pemasukan utama dan bonus projek berhasil mendongkrak saldo bersih secara signifikan.',
 ];
 
+function percentChange(current: number, previous: number): number | null {
+  if (previous === 0) return null;
+  return Math.round(((current - previous) / Math.abs(previous)) * 100);
+}
+
 export function LaporanPage() {
-  const { reportSummary, reportPeriod, exportReportCsv } = useFinance();
+  const { transactions, reportSummary, reportPeriod, exportReportCsv } = useFinance();
   const [insightIndex, setInsightIndex] = useState(0);
   const [isGeneratingInsight, setIsGeneratingInsight] = useState(false);
   const [isDateModalOpen, setIsDateModalOpen] = useState(false);
@@ -44,9 +49,41 @@ export function LaporanPage() {
       ? Math.max(0, Math.min(100, Math.round((periodSurplus / reportSummary.income) * 100)))
       : 0;
 
-  // Comparison metrics
-  const expenseDiffPercent = -12;
-  const incomeDiffPercent = +18;
+  // Compute real comparison metrics against previous equivalent period
+  const { incomeDiffPercent, expenseDiffPercent } = useMemo(() => {
+    if (reportPeriod.mode === 'all') {
+      return { incomeDiffPercent: null as number | null, expenseDiffPercent: null as number | null };
+    }
+
+    let prevTxs = transactions;
+    if (reportPeriod.mode === 'month') {
+      const prevMonthEntry = reportSummary.monthly[reportSummary.monthly.length - 2];
+      return {
+        incomeDiffPercent: prevMonthEntry ? percentChange(reportSummary.income, prevMonthEntry.income) : null,
+        expenseDiffPercent: prevMonthEntry ? percentChange(reportSummary.expense, prevMonthEntry.expense) : null,
+      };
+    } else if (reportPeriod.mode === 'year') {
+      const prevYearPrefix = `${reportPeriod.year - 1}-`;
+      prevTxs = transactions.filter((t) => t.date.startsWith(prevYearPrefix));
+    } else if (reportPeriod.mode === 'range' && reportPeriod.startDate && reportPeriod.endDate) {
+      const [sy, sm, sd] = reportPeriod.startDate.split('-').map(Number);
+      const [ey, em, ed] = reportPeriod.endDate.split('-').map(Number);
+      const startObj = new Date(sy, sm - 1, sd);
+      const endObj = new Date(ey, em - 1, ed);
+      const spanDays = Math.max(1, Math.round((endObj.getTime() - startObj.getTime()) / 86400000) + 1);
+      const prevEnd = formatLocalYMD(new Date(sy, sm - 1, sd - 1));
+      const prevStart = formatLocalYMD(new Date(sy, sm - 1, sd - spanDays));
+      prevTxs = transactions.filter((t) => t.date >= prevStart && t.date <= prevEnd);
+    }
+
+    const prevIncome = prevTxs.filter((t) => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
+    const prevExpense = prevTxs.filter((t) => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
+
+    return {
+      incomeDiffPercent: percentChange(reportSummary.income, prevIncome),
+      expenseDiffPercent: percentChange(reportSummary.expense, prevExpense),
+    };
+  }, [transactions, reportPeriod, reportSummary]);
 
   const handleRegenerateInsight = () => {
     setIsGeneratingInsight(true);
@@ -150,9 +187,26 @@ export function LaporanPage() {
             <p className="text-base font-black text-neutral-900 dark:text-neutral-100">
               {formatRupiah(reportSummary.income)}
             </p>
-            <div className="flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">
-              <TrendingUp className="w-3 h-3" />
-              <span>+{incomeDiffPercent}% dr periode sblm</span>
+            <div
+              className={`flex items-center gap-1 text-[10px] font-bold ${
+                incomeDiffPercent === null
+                  ? 'text-neutral-400 dark:text-neutral-500'
+                  : incomeDiffPercent >= 0
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-rose-600 dark:text-rose-400'
+              }`}
+            >
+              {incomeDiffPercent === null ? (
+                <span>Belum ada pembanding</span>
+              ) : (
+                <>
+                  {incomeDiffPercent >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                  <span>
+                    {incomeDiffPercent >= 0 ? '+' : ''}
+                    {incomeDiffPercent}% dr periode sblm
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
@@ -169,12 +223,17 @@ export function LaporanPage() {
               {formatRupiah(reportSummary.expense)}
             </p>
             <div
-              className={`flex items-center gap-1 text-[10px] font-bold ${expenseDiffPercent > 0
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : 'text-emerald-600 dark:text-emerald-400'
-                }`}
+              className={`flex items-center gap-1 text-[10px] font-bold ${
+                expenseDiffPercent === null
+                  ? 'text-neutral-400 dark:text-neutral-500'
+                  : expenseDiffPercent > 0
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-emerald-600 dark:text-emerald-400'
+              }`}
             >
-              {expenseDiffPercent > 0 ? (
+              {expenseDiffPercent === null ? (
+                <span>Belum ada pembanding</span>
+              ) : expenseDiffPercent > 0 ? (
                 <>
                   <TrendingUp className="w-3 h-3" />
                   <span>+{expenseDiffPercent}% bertambah</span>

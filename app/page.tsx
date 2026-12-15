@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useFinance } from '@/lib/finance-context';
+import { Transaction } from '@/lib/types';
 import { formatRupiah } from '@/lib/format';
 import { BottomNav } from '@/components/bottom-nav';
 import { QuickInput } from '@/components/quick-input';
@@ -9,6 +10,7 @@ import { CategoryPieChart } from '@/components/charts/category-pie-chart';
 import { MonthlyBarChart } from '@/components/charts/monthly-bar-chart';
 import { BalanceSparkline } from '@/components/charts/balance-sparkline';
 import { TransactionCard } from '@/components/transaction-card';
+import { EditTransactionModal } from '@/components/edit-transaction-modal';
 import { AiInsightModal } from '@/components/ai-insight-modal';
 import {
   ArrowUpRight,
@@ -53,17 +55,15 @@ function SummaryTile({
   return (
     <div className="rounded-3xl p-4 neu-card relative overflow-hidden">
       <div
-        className={`absolute -top-6 -right-6 w-20 h-20 rounded-full blur-2xl pointer-events-none ${
-          isIncome ? 'bg-emerald-500/10' : 'bg-rose-500/10'
-        }`}
+        className={`absolute -top-6 -right-6 w-20 h-20 rounded-full blur-2xl pointer-events-none ${isIncome ? 'bg-emerald-500/10' : 'bg-rose-500/10'
+          }`}
       />
       <div className="relative flex items-center gap-2">
         <div
-          className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-            isIncome
+          className={`w-8 h-8 rounded-xl flex items-center justify-center ${isIncome
               ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
               : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-          }`}
+            }`}
         >
           {icon}
         </div>
@@ -74,13 +74,12 @@ function SummaryTile({
       </p>
       <span
         suppressHydrationWarning
-        className={`relative mt-1.5 inline-flex items-center gap-0.5 text-[10px] font-extrabold px-1.5 py-0.5 rounded-md ${
-          change === null
+        className={`relative mt-1.5 inline-flex items-center gap-0.5 text-[10px] font-extrabold px-1.5 py-0.5 rounded-md ${change === null
             ? 'bg-neutral-500/10 text-neutral-500'
             : isPositiveMetric
               ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
               : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-        }`}
+          }`}
       >
         {change === null ? (
           'Bulan pertama'
@@ -101,6 +100,7 @@ export default function HomePage() {
   const [hideBalance, setHideBalance] = useState(false);
   const [greeting, setGreeting] = useState('Halo');
   const [isInsightModalOpen, setIsInsightModalOpen] = useState(false);
+  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
 
   // Sapaan berdasarkan jam (dihitung di klien agar aman untuk prerender)
   useEffect(() => {
@@ -203,11 +203,10 @@ export default function HomePage() {
               </div>
               <span
                 suppressHydrationWarning
-                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full flex items-center gap-0.5 ${
-                  balanceGrowth >= 0
+                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full flex items-center gap-0.5 ${balanceGrowth >= 0
                     ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                     : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-                }`}
+                  }`}
                 title="Dibanding akhir bulan lalu"
               >
                 {balanceGrowth >= 0 ? (
@@ -340,12 +339,23 @@ export default function HomePage() {
           ) : (
             <div className="space-y-2.5">
               {dashboardSummary.recent.map((tx) => (
-                <TransactionCard key={tx.id} transaction={tx} />
+                <TransactionCard
+                  key={tx.id}
+                  transaction={tx}
+                  onClick={() => setEditingTransaction(tx)}
+                />
               ))}
             </div>
           )}
         </div>
       </main>
+
+      {editingTransaction && (
+        <EditTransactionModal
+          transaction={editingTransaction}
+          onClose={() => setEditingTransaction(null)}
+        />
+      )}
 
       <AiInsightModal
         isOpen={isInsightModalOpen}

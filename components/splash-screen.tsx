@@ -1,22 +1,41 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
+
+const SPLASH_SESSION_KEY = 'finmate_splash_shown';
 
 export function SplashScreen() {
   const [isVisible, setIsVisible] = useState(true);
   const [isFadingOut, setIsFadingOut] = useState(false);
+  const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    // Tampilkan splash screen saat aplikasi pertama kali dimuat
-    const timer = setTimeout(() => {
-      setIsFadingOut(true);
-      setTimeout(() => {
+    try {
+      if (sessionStorage.getItem(SPLASH_SESSION_KEY) === '1') {
         setIsVisible(false);
-      }, 450); // Durasi transisi fade out
-    }, 1300); // Tampil selama 1.3 detik
+        return;
+      }
+      sessionStorage.setItem(SPLASH_SESSION_KEY, '1');
+    } catch (_) {
+      // Abaikan jika sessionStorage diblokir browser
+    }
 
-    return () => clearTimeout(timer);
+    const fadeTimer = setTimeout(() => {
+      setIsFadingOut(true);
+    }, 1150);
+
+    const hideTimer = setTimeout(() => {
+      setIsVisible(false);
+    }, 1600);
+
+    return () => {
+      clearTimeout(fadeTimer);
+      clearTimeout(hideTimer);
+      if (dismissTimerRef.current) {
+        clearTimeout(dismissTimerRef.current);
+      }
+    };
   }, []);
 
   if (!isVisible) return null;
@@ -25,7 +44,8 @@ export function SplashScreen() {
     <div
       onClick={() => {
         setIsFadingOut(true);
-        setTimeout(() => setIsVisible(false), 300);
+        if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
+        dismissTimerRef.current = setTimeout(() => setIsVisible(false), 300);
       }}
       className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[var(--bg-app)] cursor-pointer select-none transition-opacity duration-500 ${
         isFadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'

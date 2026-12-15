@@ -1,5 +1,6 @@
 import { TransactionType, TransactionSource } from './types';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from './categories';
+import { formatLocalYMD, getTodayYMD, getDaysAgoYMD } from './format';
 
 export interface ParsedItem {
   date: string;
@@ -25,8 +26,10 @@ export function parseNaturalText(input: string): { items: ParsedItem[]; warnings
   }
 
   const items: ParsedItem[] = [];
-  const today = '2026-11-07';
-  const yesterday = '2026-11-06';
+  const now = new Date();
+  const today = formatLocalYMD(now);
+  const yesterday = getDaysAgoYMD(1, now);
+  const twoDaysAgo = getDaysAgoYMD(2, now);
 
   // Split by comma, "dan", "lalu", semicolon, newline
   const segments = text.split(/[,;\n]|\bdan\b|\blalu\b/).map((s) => s.trim()).filter(Boolean);
@@ -34,16 +37,19 @@ export function parseNaturalText(input: string): { items: ParsedItem[]; warnings
   for (const seg of segments) {
     const segLower = seg.toLowerCase();
     
-    // Determine date
+    // Determine date dynamically relative to real local date
     let date = today;
-    if (segLower.includes('kemarin')) {
+    const tglMatch = segLower.match(/(?:tanggal|tgl)\s*(\d{1,2})\b/);
+    if (segLower.includes('kemarin lusa') || segLower.includes('2 hari')) {
+      date = twoDaysAgo;
+    } else if (segLower.includes('kemarin')) {
       date = yesterday;
-    } else if (segLower.includes('tanggal 5') || segLower.includes('tgl 5')) {
-      date = '2026-11-05';
-    } else if (segLower.includes('tanggal 3') || segLower.includes('tgl 3')) {
-      date = '2026-11-03';
-    } else if (segLower.includes('senin')) {
-      date = '2026-11-02';
+    } else if (tglMatch) {
+      const dayNum = parseInt(tglMatch[1], 10);
+      const maxDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      if (dayNum >= 1 && dayNum <= maxDay) {
+        date = formatLocalYMD(new Date(now.getFullYear(), now.getMonth(), dayNum));
+      }
     }
 
     // Determine type
@@ -125,8 +131,8 @@ export function parseNaturalText(input: string): { items: ParsedItem[]; warnings
 
     // Clean note
     let note = seg
-      .replace(/kemarin|tadi pagi|hari ini|senin lalu/gi, '')
-      .replace(/\d+\s*(?:juta|jt|ribu|rb|k)/gi, '')
+      .replace(/kemarin lusa|kemarin|tadi pagi|hari ini|(?:tanggal|tgl)\s*\d{1,2}/gi, '')
+      .replace(/\d+(?:[.,]\d+)?\s*(?:juta|jt|ribu|rb|k)/gi, '')
       .replace(/sejuta|seratus ribu/gi, '')
       .replace(/rp\.?\s*\d+/gi, '')
       .trim();
@@ -203,5 +209,9 @@ export const SAMPLE_RECEIPTS: ReceiptResult[] = [
 ];
 
 export function mockReceiptScan(index = 0): ReceiptResult {
-  return SAMPLE_RECEIPTS[index % SAMPLE_RECEIPTS.length];
+  const sample = SAMPLE_RECEIPTS[index % SAMPLE_RECEIPTS.length];
+  return {
+    ...sample,
+    date: getTodayYMD(),
+  };
 }

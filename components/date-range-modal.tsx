@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useFinance } from '@/lib/finance-context';
 import { DateFilterMode } from '@/lib/types';
+import { formatLocalYMD, getDaysAgoYMD } from '@/lib/format';
 import { Calendar, ChevronLeft, ChevronRight, Check, X, CalendarDays, Layers } from 'lucide-react';
 
 interface DateRangeModalProps {
@@ -25,8 +26,6 @@ const MONTHS = [
   { num: 12, name: 'Des', full: 'Desember' },
 ];
 
-const YEARS = [2024, 2025, 2026, 2027];
-
 export function DateRangeModal({ isOpen, onClose }: DateRangeModalProps) {
   const {
     reportPeriod,
@@ -36,15 +35,37 @@ export function DateRangeModal({ isOpen, onClose }: DateRangeModalProps) {
     setReportAllFilter,
   } = useFinance();
 
-  const [activeTab, setActiveTab] = useState<DateFilterMode>(reportPeriod.mode === 'all' ? 'month' : reportPeriod.mode);
-  
+  const [activeTab, setActiveTab] = useState<DateFilterMode>(reportPeriod.mode);
+
   // Local state for Month & Year tab
   const [selectedYear, setSelectedYear] = useState<number>(reportPeriod.year);
   const [selectedMonth, setSelectedMonth] = useState<number>(reportPeriod.month);
 
   // Local state for Range tab
-  const [startDate, setStartDate] = useState<string>(reportPeriod.startDate || '2026-11-01');
-  const [endDate, setEndDate] = useState<string>(reportPeriod.endDate || '2026-11-07');
+  const [startDate, setStartDate] = useState<string>(reportPeriod.startDate);
+  const [endDate, setEndDate] = useState<string>(reportPeriod.endDate);
+
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(reportPeriod.mode);
+      setSelectedYear(reportPeriod.year);
+      setSelectedMonth(reportPeriod.month);
+      setStartDate(reportPeriod.startDate);
+      setEndDate(reportPeriod.endDate);
+    }
+  }, [isOpen, reportPeriod]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  const baseYear = reportPeriod.year || 2026;
+  const years = [baseYear - 2, baseYear - 1, baseYear, baseYear + 1];
 
   if (!isOpen) return null;
 
@@ -64,14 +85,17 @@ export function DateRangeModal({ isOpen, onClose }: DateRangeModalProps) {
   };
 
   const handleApplyPreset = (preset: 'this_month' | 'last_month' | 'last_7_days' | 'last_30_days' | 'all') => {
+    const now = new Date();
+    const today = formatLocalYMD(now);
     if (preset === 'this_month') {
-      setReportMonthFilter(2026, 11);
+      setReportMonthFilter(now.getFullYear(), now.getMonth() + 1);
     } else if (preset === 'last_month') {
-      setReportMonthFilter(2026, 10);
+      const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      setReportMonthFilter(prev.getFullYear(), prev.getMonth() + 1);
     } else if (preset === 'last_7_days') {
-      setReportDateRangeFilter('2026-11-01', '2026-11-07', '7 Hari Terakhir');
+      setReportDateRangeFilter(getDaysAgoYMD(6, now), today, '7 Hari Terakhir');
     } else if (preset === 'last_30_days') {
-      setReportDateRangeFilter('2026-10-09', '2026-11-07', '30 Hari Terakhir');
+      setReportDateRangeFilter(getDaysAgoYMD(29, now), today, '30 Hari Terakhir');
     } else if (preset === 'all') {
       setReportAllFilter();
     }
@@ -79,9 +103,15 @@ export function DateRangeModal({ isOpen, onClose }: DateRangeModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex flex-col justify-end sm:justify-center p-0 sm:p-4">
-      <div className="bg-[var(--surface-app)] w-full sm:max-w-md mx-auto rounded-t-3xl sm:rounded-3xl neu-floating flex flex-col overflow-hidden max-h-[90vh] animate-in slide-in-from-bottom-6 duration-300">
-        
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex flex-col justify-end sm:justify-center p-0 sm:p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-[var(--surface-app)] w-full sm:max-w-md mx-auto rounded-t-3xl sm:rounded-3xl neu-floating flex flex-col overflow-hidden max-h-[90vh] animate-in slide-in-from-bottom-6 duration-300"
+      >
+
         {/* Header */}
         <div className="px-5 py-4 border-b border-[var(--neu-border)] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -111,44 +141,40 @@ export function DateRangeModal({ isOpen, onClose }: DateRangeModalProps) {
             <button
               type="button"
               onClick={() => setActiveTab('month')}
-              className={`py-2 rounded-xl text-xs font-bold transition-all duration-200 ${
-                activeTab === 'month'
+              className={`py-2 rounded-xl text-xs font-bold transition-all duration-200 ${activeTab === 'month'
                   ? 'neu-button text-orange-600 dark:text-orange-400'
                   : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
-              }`}
+                }`}
             >
               Bulanan
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('range')}
-              className={`py-2 rounded-xl text-xs font-bold transition-all duration-200 ${
-                activeTab === 'range'
+              className={`py-2 rounded-xl text-xs font-bold transition-all duration-200 ${activeTab === 'range'
                   ? 'neu-button text-orange-600 dark:text-orange-400'
                   : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
-              }`}
+                }`}
             >
               Rentang
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('year')}
-              className={`py-2 rounded-xl text-xs font-bold transition-all duration-200 ${
-                activeTab === 'year'
+              className={`py-2 rounded-xl text-xs font-bold transition-all duration-200 ${activeTab === 'year'
                   ? 'neu-button text-orange-600 dark:text-orange-400'
                   : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
-              }`}
+                }`}
             >
               Tahunan
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('all')}
-              className={`py-2 rounded-xl text-xs font-bold transition-all duration-200 ${
-                activeTab === 'all'
+              className={`py-2 rounded-xl text-xs font-bold transition-all duration-200 ${activeTab === 'all'
                   ? 'neu-button text-orange-600 dark:text-orange-400'
                   : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
-              }`}
+                }`}
             >
               Semua
             </button>
@@ -178,7 +204,7 @@ export function DateRangeModal({ isOpen, onClose }: DateRangeModalProps) {
                     onChange={(e) => setSelectedYear(Number(e.target.value))}
                     className="text-xs bg-transparent border-0 text-orange-600 dark:text-orange-400 font-bold focus:outline-none cursor-pointer"
                   >
-                    {YEARS.map((y) => (
+                    {years.map((y) => (
                       <option key={y} value={y} className="bg-[var(--surface-app)] text-neutral-900 dark:text-neutral-100">
                         {y}
                       </option>
@@ -204,11 +230,10 @@ export function DateRangeModal({ isOpen, onClose }: DateRangeModalProps) {
                       key={m.num}
                       type="button"
                       onClick={() => setSelectedMonth(m.num)}
-                      className={`py-3 px-2 rounded-2xl text-xs font-bold flex flex-col items-center justify-center transition-all duration-200 ${
-                        isTarget
+                      className={`py-3 px-2 rounded-2xl text-xs font-bold flex flex-col items-center justify-center transition-all duration-200 ${isTarget
                           ? 'neu-primary-btn scale-102 font-black'
                           : 'neu-button text-neutral-700 dark:text-neutral-200'
-                      }`}
+                        }`}
                     >
                       <span className="text-xs">{m.name}</span>
                       <span className={`text-[10px] font-normal ${isTarget ? 'text-orange-100' : 'text-neutral-400'}`}>
@@ -237,8 +262,9 @@ export function DateRangeModal({ isOpen, onClose }: DateRangeModalProps) {
                     <input
                       type="date"
                       value={startDate}
+                      max={endDate || undefined}
                       onChange={(e) => setStartDate(e.target.value)}
-                      className="w-full text-xs font-bold px-3 py-2 rounded-xl neu-sunken text-neutral-900 dark:text-neutral-100 focus:outline-none"
+                      className="w-full text-xs font-bold px-3 py-2 rounded-xl neu-sunken text-neutral-900 dark:text-neutral-100 dark:[color-scheme:dark] focus:outline-none"
                     />
                   </div>
 
@@ -249,8 +275,9 @@ export function DateRangeModal({ isOpen, onClose }: DateRangeModalProps) {
                     <input
                       type="date"
                       value={endDate}
+                      min={startDate || undefined}
                       onChange={(e) => setEndDate(e.target.value)}
-                      className="w-full text-xs font-bold px-3 py-2 rounded-xl neu-sunken text-neutral-900 dark:text-neutral-100 focus:outline-none"
+                      className="w-full text-xs font-bold px-3 py-2 rounded-xl neu-sunken text-neutral-900 dark:text-neutral-100 dark:[color-scheme:dark] focus:outline-none"
                     />
                   </div>
                 </div>
@@ -289,7 +316,7 @@ export function DateRangeModal({ isOpen, onClose }: DateRangeModalProps) {
                     className="p-3 rounded-2xl neu-button text-left font-bold text-neutral-700 dark:text-neutral-200 flex items-center gap-2"
                   >
                     <Calendar className="w-4 h-4 text-orange-500 shrink-0" />
-                    <span>Bulan Ini (Nov 2026)</span>
+                    <span>Bulan Ini</span>
                   </button>
                   <button
                     type="button"
@@ -297,7 +324,7 @@ export function DateRangeModal({ isOpen, onClose }: DateRangeModalProps) {
                     className="p-3 rounded-2xl neu-button text-left font-bold text-neutral-700 dark:text-neutral-200 flex items-center gap-2"
                   >
                     <Calendar className="w-4 h-4 text-orange-500 shrink-0" />
-                    <span>Bulan Lalu (Okt 2026)</span>
+                    <span>Bulan Lalu</span>
                   </button>
                 </div>
               </div>
@@ -311,16 +338,15 @@ export function DateRangeModal({ isOpen, onClose }: DateRangeModalProps) {
                 Pilih Tahun Lengkap:
               </span>
               <div className="grid grid-cols-2 gap-2.5">
-                {YEARS.map((y) => (
+                {years.map((y) => (
                   <button
                     key={y}
                     type="button"
                     onClick={() => setSelectedYear(y)}
-                    className={`py-4 px-4 rounded-2xl text-xs font-bold transition-all duration-200 flex items-center justify-between ${
-                      selectedYear === y
+                    className={`py-4 px-4 rounded-2xl text-xs font-bold transition-all duration-200 flex items-center justify-between ${selectedYear === y
                         ? 'neu-primary-btn scale-102 font-black'
                         : 'neu-button text-neutral-700 dark:text-neutral-200'
-                    }`}
+                      }`}
                   >
                     <span>Tahun {y}</span>
                     {selectedYear === y && <Check className="w-4 h-4 stroke-[2.5]" />}
@@ -358,7 +384,7 @@ export function DateRangeModal({ isOpen, onClose }: DateRangeModalProps) {
           <button
             type="button"
             onClick={handleApply}
-            className="flex-2 py-3 px-4 rounded-2xl neu-primary-btn text-xs font-bold flex items-center justify-center gap-2"
+            className="flex-[2] py-3 px-4 rounded-2xl neu-primary-btn text-xs font-bold flex items-center justify-center gap-2"
           >
             <Check className="w-4 h-4 stroke-[2.5]" />
             Terapkan Filter

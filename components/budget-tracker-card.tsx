@@ -1,22 +1,27 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useFinance } from '@/lib/finance-context';
-import { formatRupiah } from '@/lib/format';
+import { formatRupiah, formatThousandsInput, parseThousandsInput } from '@/lib/format';
 import { CategoryIcon, CATEGORY_COLORS } from '@/lib/categories';
 import { Target, Settings2, Check, X, AlertTriangle, ShieldCheck, Flame } from 'lucide-react';
 
 export function BudgetTrackerCard() {
-  const { summary, budgets, updateBudget } = useFinance();
+  const { reportSummary, budgets, updateBudgets } = useFinance();
   const [isEditing, setIsEditing] = useState(false);
   const [editValues, setEditValues] = useState<Record<string, number>>(budgets);
 
+  useEffect(() => {
+    if (!isEditing) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsEditing(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isEditing]);
+
   const handleSaveBudgets = () => {
-    Object.entries(editValues).forEach(([cat, val]) => {
-      if (val > 0) {
-        updateBudget(cat, val);
-      }
-    });
+    updateBudgets(editValues);
     setIsEditing(false);
   };
 
@@ -48,7 +53,7 @@ export function BudgetTrackerCard() {
 
         {/* List of category budgets */}
         <div className="space-y-3.5">
-          {summary.budgetStatuses.map((item) => {
+          {reportSummary.budgetStatuses.map((item) => {
             const isExceeded = item.status === 'exceeded';
             const isWarning = item.status === 'warning';
             const catColor = CATEGORY_COLORS[item.category] || '#F7861E';
@@ -115,8 +120,14 @@ export function BudgetTrackerCard() {
 
       {/* Edit Budget Modal */}
       {isEditing && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex flex-col justify-end sm:justify-center p-0 sm:p-4">
-          <div className="bg-[var(--surface-app)] w-full sm:max-w-md mx-auto rounded-t-3xl sm:rounded-3xl neu-floating p-5 space-y-4 animate-in slide-in-from-bottom-6 duration-300">
+        <div
+          onClick={() => setIsEditing(false)}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex flex-col justify-end sm:justify-center p-0 sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[var(--surface-app)] w-full sm:max-w-md mx-auto rounded-t-3xl sm:rounded-3xl neu-floating p-5 space-y-4 animate-in slide-in-from-bottom-6 duration-300"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-[var(--neu-border)]">
               <div className="flex items-center gap-2">
                 <Target className="w-4 h-4 text-orange-600" />
@@ -152,12 +163,14 @@ export function BudgetTrackerCard() {
                       Rp
                     </span>
                     <input
-                      type="number"
-                      value={editValues[category] || ''}
+                      type="text"
+                      inputMode="numeric"
+                      value={editValues[category] > 0 ? formatThousandsInput(editValues[category]) : ''}
+                      placeholder="0"
                       onChange={(e) =>
                         setEditValues((prev) => ({
                           ...prev,
-                          [category]: parseInt(e.target.value, 10) || 0,
+                          [category]: parseThousandsInput(e.target.value),
                         }))
                       }
                       className="w-full pl-8 pr-2.5 py-1.5 text-xs font-black rounded-xl neu-sunken text-neutral-900 dark:text-neutral-100 focus:outline-none text-right"
@@ -178,7 +191,7 @@ export function BudgetTrackerCard() {
               <button
                 type="button"
                 onClick={handleSaveBudgets}
-                className="flex-2 py-3 px-4 rounded-2xl neu-primary-btn text-xs font-extrabold flex items-center justify-center gap-1.5"
+                className="flex-[2] py-3 px-4 rounded-2xl neu-primary-btn text-xs font-extrabold flex items-center justify-center gap-1.5"
               >
                 <Check className="w-4 h-4 stroke-[2.5]" />
                 Simpan Anggaran

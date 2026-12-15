@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ParsedItem } from '@/lib/mock-parser';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '@/lib/categories';
-import { formatRupiah } from '@/lib/format';
+import { formatThousandsInput, parseThousandsInput } from '@/lib/format';
 import { AlertTriangle, Check, Trash2, X, Sparkles } from 'lucide-react';
 
 interface PreviewCardsProps {
@@ -15,25 +15,58 @@ interface PreviewCardsProps {
 
 export function PreviewCards({ items: initialItems, warnings = [], onSave, onCancel }: PreviewCardsProps) {
   const [items, setItems] = useState<ParsedItem[]>(initialItems);
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCancel();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onCancel]);
 
   const handleUpdate = (index: number, patch: Partial<ParsedItem>) => {
+    setValidationError(null);
     setItems((prev) =>
-      prev.map((item, idx) => (idx === index ? { ...item, ...patch, needs_review: false } : item))
+      prev.map((item, idx) => {
+        if (idx !== index) return item;
+        const nextAmount = patch.amount !== undefined ? patch.amount : item.amount;
+        return {
+          ...item,
+          ...patch,
+          needs_review: !nextAmount || nextAmount <= 0,
+        };
+      })
     );
   };
 
   const handleRemove = (index: number) => {
+    setValidationError(null);
     setItems((prev) => prev.filter((_, idx) => idx !== index));
   };
 
   const handleSaveAll = () => {
     if (items.length === 0) return;
+    const hasInvalidAmount = items.some((it) => !it.amount || it.amount <= 0);
+    if (hasInvalidAmount) {
+      setItems((prev) =>
+        prev.map((it) => (!it.amount || it.amount <= 0 ? { ...it, needs_review: true } : it))
+      );
+      setValidationError('Mohon isi nominal lebih dari Rp0 pada item yang ditandai sebelum menyimpan.');
+      return;
+    }
     onSave(items);
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex flex-col justify-end sm:justify-center p-0 sm:p-4">
-      <div className="bg-[var(--surface-app)] w-full sm:max-w-md mx-auto rounded-t-3xl sm:rounded-3xl neu-floating max-h-[85vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom-6 duration-300">
+    <div
+      onClick={onCancel}
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex flex-col justify-end sm:justify-center p-0 sm:p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-[var(--surface-app)] w-full sm:max-w-md mx-auto rounded-t-3xl sm:rounded-3xl neu-floating max-h-[85vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom-6 duration-300"
+      >
         {/* Header */}
         <div className="px-5 py-4 border-b border-[var(--neu-border)] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -58,10 +91,11 @@ export function PreviewCards({ items: initialItems, warnings = [], onSave, onCan
         </div>
 
         {/* Warnings list if any */}
-        {warnings.length > 0 && (
+        {(warnings.length > 0 || validationError) && (
           <div className="mx-4 mt-3 p-3.5 neu-sunken rounded-2xl text-xs text-amber-700 dark:text-amber-400 flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
             <div className="space-y-0.5">
+              {validationError && <div className="font-extrabold text-rose-600 dark:text-rose-400">{validationError}</div>}
               {warnings.map((w, i) => (
                 <div key={i} className="font-medium">{w}</div>
               ))}
@@ -82,11 +116,10 @@ export function PreviewCards({ items: initialItems, warnings = [], onSave, onCan
               return (
                 <div
                   key={index}
-                  className={`p-4 rounded-3xl transition-all ${
-                    item.needs_review
+                  className={`p-4 rounded-3xl transition-all ${item.needs_review
                       ? 'neu-sunken border border-amber-400/50'
                       : 'neu-card'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center justify-between mb-2.5">
                     <div className="flex items-center gap-2">
@@ -98,11 +131,10 @@ export function PreviewCards({ items: initialItems, warnings = [], onSave, onCan
                             category: e.target.value === 'income' ? 'Gaji' : 'Makanan',
                           })
                         }
-                        className={`text-xs font-extrabold px-3 py-1 rounded-xl neu-button border-0 uppercase tracking-wider ${
-                          item.type === 'income'
+                        className={`text-xs font-extrabold px-3 py-1 rounded-xl neu-button border-0 uppercase tracking-wider ${item.type === 'income'
                             ? 'text-emerald-600 dark:text-emerald-400'
                             : 'text-rose-600 dark:text-rose-400'
-                        }`}
+                          }`}
                       >
                         <option value="expense">Keluar</option>
                         <option value="income">Masuk</option>
@@ -112,7 +144,7 @@ export function PreviewCards({ items: initialItems, warnings = [], onSave, onCan
                         type="date"
                         value={item.date}
                         onChange={(e) => handleUpdate(index, { date: e.target.value })}
-                        className="text-xs bg-transparent text-neutral-500 font-bold border-0 focus:outline-none"
+                        className="text-xs bg-transparent text-neutral-500 font-bold border-0 dark:[color-scheme:dark] focus:outline-none"
                       />
                     </div>
 
@@ -139,11 +171,12 @@ export function PreviewCards({ items: initialItems, warnings = [], onSave, onCan
                           Nominal (Rp)
                         </label>
                         <input
-                          type="number"
-                          value={item.amount || ''}
+                          type="text"
+                          inputMode="numeric"
+                          value={item.amount > 0 ? formatThousandsInput(item.amount) : ''}
                           placeholder="0"
                           onChange={(e) =>
-                            handleUpdate(index, { amount: parseInt(e.target.value, 10) || 0 })
+                            handleUpdate(index, { amount: parseThousandsInput(e.target.value) })
                           }
                           className="w-full text-sm font-extrabold px-3 py-2 rounded-xl neu-sunken text-neutral-900 dark:text-neutral-100 focus:outline-none"
                         />
@@ -196,7 +229,7 @@ export function PreviewCards({ items: initialItems, warnings = [], onSave, onCan
           <button
             onClick={handleSaveAll}
             disabled={items.length === 0}
-            className="flex-2 py-3 px-4 rounded-2xl neu-primary-btn disabled:opacity-40 text-xs font-bold flex items-center justify-center gap-2"
+            className="flex-[2] py-3 px-4 rounded-2xl neu-primary-btn disabled:opacity-40 text-xs font-bold flex items-center justify-center gap-2"
           >
             <Check className="w-4 h-4 stroke-[2.5]" />
             Simpan Semua ({items.length})
