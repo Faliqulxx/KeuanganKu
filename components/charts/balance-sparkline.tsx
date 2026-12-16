@@ -18,34 +18,34 @@ export function BalanceSparkline({ data }: BalanceSparklineProps) {
         <AreaChart data={data} margin={{ top: 6, right: 4, left: 4, bottom: 0 }}>
           <defs>
             <linearGradient id="balanceFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#F7861E" stopOpacity={0.55} />
-              <stop offset="100%" stopColor="#F7861E" stopOpacity={0} />
+              <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.5} />
+              <stop offset="100%" stopColor="var(--primary)" stopOpacity={0} />
             </linearGradient>
           </defs>
           <Tooltip
-            cursor={{ stroke: 'rgba(255,154,60,0.45)', strokeWidth: 1 }}
+            cursor={{ stroke: 'var(--accent-soft)', strokeOpacity: 0.45, strokeWidth: 1 }}
             contentStyle={{
-              background: 'rgba(28, 25, 23, 0.95)',
-              border: '1px solid rgba(255,255,255,0.2)',
+              background: 'var(--surface-elevated)',
+              border: '1px solid var(--border-app)',
               borderRadius: 12,
               fontSize: 11,
               fontWeight: 700,
-              color: '#fff',
+              color: 'var(--text-primary)',
               padding: '4px 10px',
             }}
-            labelStyle={{ color: '#FFB266' }}
-            itemStyle={{ color: '#fff' }}
+            labelStyle={{ color: 'var(--primary)' }}
+            itemStyle={{ color: 'var(--text-primary)' }}
             formatter={(v) => [formatRupiah(Number(v)), 'Saldo']}
             labelFormatter={(_, p) => (p && p[0] ? String(p[0].payload.label) : '')}
           />
           <Area
             type="monotone"
             dataKey="balance"
-            stroke="#FF9A3C"
+            stroke="var(--primary)"
             strokeWidth={2.2}
             fill="url(#balanceFill)"
             dot={false}
-            activeDot={{ r: 3.5, fill: '#fff', stroke: '#F7861E', strokeWidth: 2 }}
+            activeDot={{ r: 3.5, fill: 'var(--surface-app)', stroke: 'var(--primary)', strokeWidth: 2 }}
           />
         </AreaChart>
       </ResponsiveContainer>

@@ -61,26 +61,29 @@ function SummaryTile({
       />
       <div className="relative flex items-center gap-2">
         <div
-          className={`w-8 h-8 rounded-xl flex items-center justify-center ${isIncome
-              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-              : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-            }`}
+          className="w-8 h-8 rounded-xl flex items-center justify-center"
+          style={{
+            backgroundColor: isIncome ? 'var(--status-income-bg)' : 'var(--status-expense-bg)',
+            color: isIncome ? 'var(--status-income)' : 'var(--status-expense)',
+          }}
         >
           {icon}
         </div>
-        <span className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400">{label}</span>
+        <span className="text-[11px] font-bold text-[var(--text-secondary)]">{label}</span>
       </div>
-      <p className="relative mt-2.5 text-sm font-black text-neutral-900 dark:text-neutral-100 tracking-tight truncate" suppressHydrationWarning>
+      <p className="relative mt-2.5 text-sm font-black text-[var(--text-primary)] tracking-tight truncate" suppressHydrationWarning>
         {formatRupiah(amount)}
       </p>
       <span
         suppressHydrationWarning
-        className={`relative mt-1.5 inline-flex items-center gap-0.5 text-[10px] font-extrabold px-1.5 py-0.5 rounded-md ${change === null
-            ? 'bg-neutral-500/10 text-neutral-500'
+        className="relative mt-1.5 inline-flex items-center gap-0.5 text-[10px] font-extrabold px-1.5 py-0.5 rounded-md"
+        style={
+          change === null
+            ? { backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }
             : isPositiveMetric
-              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-              : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-          }`}
+              ? { backgroundColor: 'var(--status-income-bg)', color: 'var(--status-income)' }
+              : { backgroundColor: 'var(--status-expense-bg)', color: 'var(--status-expense)' }
+        }
       >
         {change === null ? (
           'Bulan pertama'
@@ -128,7 +131,7 @@ export default function HomePage() {
 
   const prevMonth = dashboardSummary.monthly[dashboardSummary.monthly.length - 2];
   const prevBalance = balanceTrend[balanceTrend.length - 2]?.balance ?? 0;
-  const balanceGrowth = percentChange(dashboardSummary.balance, prevBalance) ?? 0;
+  const balanceGrowth = percentChange(dashboardSummary.balance, prevBalance);
   const incomeChange = prevMonth ? percentChange(dashboardSummary.income, prevMonth.income) : null;
   const expenseChange = prevMonth ? percentChange(dashboardSummary.expense, prevMonth.expense) : null;
 
@@ -207,19 +210,29 @@ export default function HomePage() {
               </div>
               <span
                 suppressHydrationWarning
-                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full flex items-center gap-0.5 ${balanceGrowth >= 0
-                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                    : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-                  }`}
+                className="text-[10px] font-extrabold px-2 py-0.5 rounded-full flex items-center gap-0.5"
+                style={
+                  balanceGrowth === null
+                    ? { backgroundColor: 'var(--bg-secondary)', color: 'var(--text-secondary)' }
+                    : balanceGrowth >= 0
+                      ? { backgroundColor: 'var(--status-income-bg)', color: 'var(--status-income)' }
+                      : { backgroundColor: 'var(--status-expense-bg)', color: 'var(--status-expense)' }
+                }
                 title="Dibanding akhir bulan lalu"
               >
-                {balanceGrowth >= 0 ? (
-                  <TrendingUp className="w-3 h-3" />
+                {balanceGrowth === null ? (
+                  'Bulan pertama'
                 ) : (
-                  <TrendingDown className="w-3 h-3" />
+                  <>
+                    {balanceGrowth >= 0 ? (
+                      <TrendingUp className="w-3 h-3" />
+                    ) : (
+                      <TrendingDown className="w-3 h-3" />
+                    )}
+                    {balanceGrowth >= 0 ? '+' : ''}
+                    {balanceGrowth}%
+                  </>
                 )}
-                {balanceGrowth >= 0 ? '+' : ''}
-                {balanceGrowth}%
               </span>
             </div>
 

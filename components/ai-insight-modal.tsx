@@ -125,11 +125,11 @@ export function AiInsightModal({ isOpen, onClose }: AiInsightModalProps) {
           <div className="flex items-center justify-between text-xs font-bold">
             <span className="text-neutral-500 dark:text-neutral-400">Skor Kesehatan Kas</span>
             <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold flex items-center gap-1 ${
-                isSurplus
-                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                  : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-              }`}
+              className="px-2 py-0.5 rounded-full text-[10px] font-extrabold flex items-center gap-1"
+              style={{
+                backgroundColor: isSurplus ? 'var(--status-income-bg)' : 'var(--status-expense-bg)',
+                color: isSurplus ? 'var(--status-income)' : 'var(--status-expense)',
+              }}
             >
               {isSurplus ? (
                 <>

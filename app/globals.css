@@ -2,16 +2,16 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Palet oranye khas FREEKS (menggantikan oranye bawaan Tailwind) */
+/* Palet tema dinamis Warm Finance (Light) & Midnight Charcoal (Dark) */
 @theme {
   --color-orange-50: #FFF7ED;
   --color-orange-100: #FFEDD5;
   --color-orange-200: #FED7AA;
-  --color-orange-300: #FDBA74;
-  --color-orange-400: #FB923C;
-  --color-orange-500: #F58220;
-  --color-orange-600: #EA580C;
-  --color-orange-700: #C2410C;
+  --color-orange-300: #E6A15C;
+  --color-orange-400: var(--accent-soft);
+  --color-orange-500: var(--primary);
+  --color-orange-600: var(--primary);
+  --color-orange-700: var(--primary-hover);
   --color-orange-800: #9A3412;
   --color-orange-900: #7C2D12;
   --color-orange-950: #431407;
@@ -20,73 +20,97 @@
 @layer base {
   :root {
     /* ========================================================
-       LIGHT MODE — Warm Cream Orange
-       3 Warna Utama:
-       1. Background:     #F7F1E8
-       2. Surface / Card: #FFFFFF
-       3. Primary Accent: #F58220
+       1. LIGHT MODE — Warm Finance
        ======================================================== */
-    --bg-app: #F7F1E8;
+    --bg-app: #F7F2E9;
+    --bg-secondary: #F1E9DD;
     --surface-app: #FFFFFF;
-    --surface-elevated: #FFFFFF;
-    --text-primary: #171513;
-    --text-secondary: #78716C;
-    --text-muted: #A8A29E;
-    --primary: #F58220;
-    --primary-hover: #E07112;
-    --primary-light: rgba(245, 130, 32, 0.12);
-    --primary-border: rgba(245, 130, 32, 0.25);
-    
-    /* Neumorphic shadow tokens - Light */
-    --neu-shadow-dark: rgba(214, 201, 187, 0.55);
+    --surface-elevated: #FFF9F1;
+    --text-primary: #28251F;
+    --text-secondary: #858078;
+    --text-muted: #858078;
+    --primary: #E87924;
+    --primary-hover: #D96718;
+    --accent-soft: #E6A15C;
+    --primary-light: rgba(232, 121, 36, 0.12);
+    --primary-border: rgba(232, 121, 36, 0.25);
+
+    /* Warna status keuangan - Light */
+    --status-income: #15966A;
+    --status-income-bg: #DDF3E9;
+    --status-expense: #D94B61;
+    --status-expense-bg: #FCE5E8;
+    --status-info: #4385C5;
+    --status-info-bg: #E5F0FC;
+
+    /* Border & shadow tokens - Light */
+    --border-app: #EBE3D8;
+    --neu-shadow-dark: rgba(209, 196, 178, 0.5);
     --neu-shadow-light: rgba(255, 255, 255, 0.95);
-    --neu-border: rgba(235, 226, 216, 0.85);
-    --neu-border-subtle: rgba(214, 201, 187, 0.3);
+    --neu-border: #EBE3D8;
+    --neu-border-subtle: #EBE3D8;
   }
 
   .dark {
     /* ========================================================
-       DARK MODE — Charcoal Orange
-       3 Warna Utama:
-       1. Background:     #171513
-       2. Surface / Card: #29231D
-       3. Primary Accent: #FF8A1C
+       2. DARK MODE — Midnight Charcoal
        ======================================================== */
-    --bg-app: #171513;
-    --surface-app: #29231D;
-    --surface-elevated: #332B24;
-    --text-primary: #FAF7F2;
-    --text-secondary: #A8A29E;
-    --text-muted: #78716C;
-    --primary: #FF8A1C;
-    --primary-hover: #FF9B38;
-    --primary-light: rgba(255, 138, 28, 0.15);
-    --primary-border: rgba(255, 138, 28, 0.3);
+    --bg-app: #151310;
+    --bg-secondary: #1B1815;
+    --surface-app: #211D19;
+    --surface-elevated: #2B2520;
+    --text-primary: #F8F5F0;
+    --text-secondary: #A69D93;
+    --text-muted: #A69D93;
+    --primary: #FF851B;
+    --primary-hover: #FF9D42;
+    --accent-soft: #FF9D42;
+    --primary-light: rgba(255, 133, 27, 0.16);
+    --primary-border: rgba(255, 133, 27, 0.32);
 
-    /* Neumorphic shadow tokens - Dark */
-    --neu-shadow-dark: rgba(10, 9, 8, 0.65);
-    --neu-shadow-light: rgba(55, 47, 40, 0.2);
-    --neu-border: rgba(255, 255, 255, 0.08);
-    --neu-border-subtle: rgba(255, 255, 255, 0.04);
+    /* Warna status keuangan - Dark */
+    --status-income: #20C997;
+    --status-income-bg: #173B2D;
+    --status-expense: #F05B70;
+    --status-expense-bg: #45242B;
+    --status-info: #65A9E8;
+    --status-info-bg: #1D3043;
+
+    /* Border & shadow tokens - Dark */
+    --border-app: #393129;
+    --neu-shadow-dark: rgba(8, 7, 5, 0.72);
+    --neu-shadow-light: rgba(64, 54, 44, 0.22);
+    --neu-border: #393129;
+    --neu-border-subtle: #393129;
   }
 
   @media (prefers-color-scheme: dark) {
     :root:not(.light) {
-      --bg-app: #171513;
-      --surface-app: #29231D;
-      --surface-elevated: #332B24;
-      --text-primary: #FAF7F2;
-      --text-secondary: #A8A29E;
-      --text-muted: #78716C;
-      --primary: #FF8A1C;
-      --primary-hover: #FF9B38;
-      --primary-light: rgba(255, 138, 28, 0.15);
-      --primary-border: rgba(255, 138, 28, 0.3);
+      --bg-app: #151310;
+      --bg-secondary: #1B1815;
+      --surface-app: #211D19;
+      --surface-elevated: #2B2520;
+      --text-primary: #F8F5F0;
+      --text-secondary: #A69D93;
+      --text-muted: #A69D93;
+      --primary: #FF851B;
+      --primary-hover: #FF9D42;
+      --accent-soft: #FF9D42;
+      --primary-light: rgba(255, 133, 27, 0.16);
+      --primary-border: rgba(255, 133, 27, 0.32);
 
-      --neu-shadow-dark: rgba(10, 9, 8, 0.65);
-      --neu-shadow-light: rgba(55, 47, 40, 0.2);
-      --neu-border: rgba(255, 255, 255, 0.08);
-      --neu-border-subtle: rgba(255, 255, 255, 0.04);
+      --status-income: #20C997;
+      --status-income-bg: #173B2D;
+      --status-expense: #F05B70;
+      --status-expense-bg: #45242B;
+      --status-info: #65A9E8;
+      --status-info-bg: #1D3043;
+
+      --border-app: #393129;
+      --neu-shadow-dark: rgba(8, 7, 5, 0.72);
+      --neu-shadow-light: rgba(64, 54, 44, 0.22);
+      --neu-border: #393129;
+      --neu-border-subtle: #393129;
     }
   }
 }
@@ -116,17 +140,19 @@
   border: 1px solid var(--neu-border);
 }
 
-/* Inset / Sunken / Well for Inputs, Wells, Tracks */
+/* Inset / Sunken / Well for Inputs, Wells, Tracks (Background Sekunder) */
 .neu-sunken {
-  background-color: var(--bg-app);
+  background-color: var(--bg-secondary);
   box-shadow: inset 3px 3px 6px var(--neu-shadow-dark), inset -3px -3px 6px var(--neu-shadow-light);
   border: 1px solid var(--neu-border-subtle);
+  transition: background-color 250ms ease, border-color 250ms ease, color 250ms ease;
 }
 
 .neu-sunken-sm {
-  background-color: var(--bg-app);
+  background-color: var(--bg-secondary);
   box-shadow: inset 2px 2px 4px var(--neu-shadow-dark), inset -2px -2px 4px var(--neu-shadow-light);
   border: 1px solid var(--neu-border-subtle);
+  transition: background-color 250ms ease, border-color 250ms ease, color 250ms ease;
 }
 
 /* Interactive Neumorphic Button */
@@ -149,24 +175,24 @@
 
 /* Active Pressed state */
 .neu-pressed {
-  background-color: var(--bg-app);
+  background-color: var(--bg-secondary);
   box-shadow: inset 3px 3px 6px var(--neu-shadow-dark), inset -3px -3px 6px var(--neu-shadow-light) !important;
   border: 1px solid var(--neu-border-subtle) !important;
 }
 
-/* Primary Accent Button (Solid Orange) */
+/* Primary Accent Button (Burnt Orange) */
 .neu-primary-btn {
-  background: linear-gradient(135deg, #F58220 0%, #E07112 100%);
+  background: linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%);
   color: #ffffff;
-  box-shadow: 4px 4px 14px rgba(245, 130, 32, 0.38), -2px -2px 8px var(--neu-shadow-light);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  transition: all 180ms cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 4px 4px 14px var(--primary-border), -2px -2px 8px var(--neu-shadow-light);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  transition: all 220ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .dark .neu-primary-btn {
-  background: linear-gradient(135deg, #FF9B38 0%, #FF8A1C 50%, #E67305 100%);
-  box-shadow: 4px 4px 16px rgba(255, 138, 28, 0.42), -2px -2px 8px rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%);
+  box-shadow: 4px 4px 16px rgba(255, 133, 27, 0.36), -2px -2px 8px rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
 .neu-primary-btn:hover {
@@ -179,25 +205,26 @@
   transform: translateY(1px);
 }
 
-/* Total Saldo Hero Card (Light Mode: Clean White #FFFFFF, Dark Mode: Charcoal #29231D) */
+/* Total Saldo Hero Card (Light: #FFFFFF, Dark: #211D19) */
 .neu-hero-emerald,
 .neu-hero-card {
-  background-color: #FFFFFF;
-  color: #171513;
+  background-color: var(--surface-app);
+  color: var(--text-primary);
   box-shadow: 6px 6px 16px var(--neu-shadow-dark), -5px -5px 14px var(--neu-shadow-light);
-  border: 1px solid var(--neu-border);
+  border: 1px solid var(--border-app);
   position: relative;
   overflow: hidden;
+  transition: background-color 250ms ease, border-color 250ms ease, color 250ms ease;
 }
 
 .dark .neu-hero-emerald,
 .dark .neu-hero-card {
-  background: 
-    radial-gradient(120% 85% at 95% 10%, rgba(255, 138, 28, 0.16) 0%, rgba(255, 138, 28, 0) 60%),
-    #29231D;
-  color: #FAF7F2;
+  background:
+    radial-gradient(120% 85% at 95% 10%, rgba(255, 133, 27, 0.16) 0%, rgba(255, 133, 27, 0) 60%),
+    var(--surface-app);
+  color: var(--text-primary);
   box-shadow: 7px 7px 18px rgba(0, 0, 0, 0.55), -4px -4px 12px rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 138, 28, 0.18);
+  border: 1px solid var(--border-app);
 }
 
 html,
@@ -207,7 +234,7 @@ body {
   min-height: 100vh;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
-  transition: background-color 200ms ease, color 200ms ease;
+  transition: background-color 250ms ease, color 250ms ease, border-color 250ms ease;
 }
 
 .no-scrollbar::-webkit-scrollbar {

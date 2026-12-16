@@ -72,15 +72,24 @@ export function BudgetTrackerCard() {
                       {item.category}
                     </span>
                     {isExceeded ? (
-                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md neu-sunken text-rose-600 dark:text-rose-400 uppercase tracking-wider flex items-center gap-0.5">
+                      <span
+                        className="text-[9px] font-black px-1.5 py-0.5 rounded-md uppercase tracking-wider flex items-center gap-0.5"
+                        style={{ backgroundColor: 'var(--status-expense-bg)', color: 'var(--status-expense)' }}
+                      >
                         <Flame className="w-2.5 h-2.5" /> Over
                       </span>
                     ) : isWarning ? (
-                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md neu-sunken text-amber-500 uppercase tracking-wider flex items-center gap-0.5">
+                      <span
+                        className="text-[9px] font-black px-1.5 py-0.5 rounded-md neu-sunken uppercase tracking-wider flex items-center gap-0.5"
+                        style={{ color: 'var(--accent-soft)' }}
+                      >
                         <AlertTriangle className="w-2.5 h-2.5" /> Waspada
                       </span>
                     ) : (
-                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md neu-sunken text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-0.5">
+                      <span
+                        className="text-[9px] font-black px-1.5 py-0.5 rounded-md uppercase tracking-wider flex items-center gap-0.5"
+                        style={{ backgroundColor: 'var(--status-income-bg)', color: 'var(--status-income)' }}
+                      >
                         <ShieldCheck className="w-2.5 h-2.5" /> Aman
                       </span>
                     )}
@@ -100,15 +109,14 @@ export function BudgetTrackerCard() {
                 {/* Neumorphic Inset Progress Bar */}
                 <div className="h-2 w-full rounded-full neu-sunken overflow-hidden p-0.5">
                   <div
-                    className={`h-full rounded-full transition-all duration-500 ${
-                      isExceeded
-                        ? 'bg-rose-500 shadow-sm shadow-rose-500/50'
-                        : isWarning
-                        ? 'bg-amber-500 shadow-sm shadow-amber-500/50'
-                        : 'bg-emerald-500 shadow-sm shadow-emerald-500/50'
-                    }`}
+                    className="h-full rounded-full transition-all duration-500"
                     style={{
                       width: `${Math.min(item.percentage, 100)}%`,
+                      backgroundColor: isExceeded
+                        ? 'var(--status-expense)'
+                        : isWarning
+                          ? 'var(--accent-soft)'
+                          : 'var(--status-income)',
                     }}
                   />
                 </div>

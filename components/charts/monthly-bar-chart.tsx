@@ -25,14 +25,14 @@ export function MonthlyBarChart({ data }: MonthlyBarChartProps) {
         <BarChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
           <XAxis
             dataKey="label"
-            stroke="#94A3B8"
+            stroke="var(--text-secondary)"
             fontSize={11}
             fontWeight={600}
             tickLine={false}
             axisLine={false}
           />
           <YAxis
-            stroke="#94A3B8"
+            stroke="var(--text-secondary)"
             fontSize={10}
             fontWeight={600}
             tickLine={false}
@@ -45,31 +45,32 @@ export function MonthlyBarChart({ data }: MonthlyBarChartProps) {
               name === 'income' ? 'Masuk' : 'Keluar',
             ]}
             contentStyle={{
-              backgroundColor: 'rgba(23, 30, 26, 0.95)',
-              border: '1px solid rgba(255, 255, 255, 0.15)',
+              backgroundColor: 'var(--surface-elevated)',
+              border: '1px solid var(--border-app)',
               borderRadius: '16px',
-              color: '#fff',
+              color: 'var(--text-primary)',
               fontSize: '11px',
               fontWeight: 700,
-              boxShadow: '0 10px 25px rgba(0,0,0,0.3)',
+              boxShadow: '0 10px 25px rgba(0,0,0,0.2)',
             }}
+            labelStyle={{ color: 'var(--primary)' }}
           />
           <Legend
             iconType="circle"
-            wrapperStyle={{ fontSize: '11px', fontWeight: 700, paddingTop: '10px' }}
+            wrapperStyle={{ fontSize: '11px', fontWeight: 700, paddingTop: '10px', color: 'var(--text-secondary)' }}
             formatter={(val) => (val === 'income' ? 'Pemasukan' : 'Pengeluaran')}
           />
           <Bar
             dataKey="income"
             name="income"
-            fill="#16A34A"
+            fill="var(--status-income)"
             radius={[6, 6, 0, 0]}
             maxBarSize={18}
           />
           <Bar
             dataKey="expense"
             name="expense"
-            fill="#EF4444"
+            fill="var(--status-expense)"
             radius={[6, 6, 0, 0]}
             maxBarSize={18}
           />

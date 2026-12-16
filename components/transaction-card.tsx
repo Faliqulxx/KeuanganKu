@@ -65,9 +65,8 @@ export function TransactionCard({ transaction, onClick }: TransactionCardProps) 
 
       <div className="text-right shrink-0 pl-2">
         <span
-          className={`font-black text-xs sm:text-sm tracking-tight ${
-            isIncome ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
-          }`}
+          className="font-black text-xs sm:text-sm tracking-tight"
+          style={{ color: isIncome ? 'var(--status-income)' : 'var(--status-expense)' }}
         >
           {isIncome ? '+' : '-'}
           {formatRupiah(transaction.amount)}
