@@ -3,7 +3,7 @@ import type { MetadataRoute } from 'next';
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: '/',
-    name: 'FREEKS FinMate — Catatan Keuangan AI',
+    name: 'FREEKS FinMate',
     short_name: 'FinMate',
     description: 'Catatan keuangan pribadi dengan input AI, scan struk, dan sinkronisasi cloud.',
     start_url: '/',
