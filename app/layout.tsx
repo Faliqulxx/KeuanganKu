@@ -68,9 +68,9 @@ export default function RootLayout({
           <PwaProvider>
             {/* Mobile frame container */}
             <div className="w-full max-w-md min-h-screen overflow-x-hidden bg-[var(--bg-app)] shadow-[0_20px_50px_rgba(0,0,0,0.1)] dark:shadow-[0_20px_50px_rgba(0,0,0,0.5)] border-x border-[var(--neu-border-subtle)] relative isolate flex flex-col pb-24">
-              <SplashScreen />
               <DecorBackground />
               <FinanceProvider>
+                <SplashScreen />
                 {children}
                 <ToastContainer />
               </FinanceProvider>
