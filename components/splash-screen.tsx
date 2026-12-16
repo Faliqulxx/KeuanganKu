@@ -62,36 +62,20 @@ export function SplashScreen() {
   return (
     <div
       onClick={triggerExit}
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[var(--bg-app)] cursor-pointer select-none transition-[opacity,transform] duration-[380ms] ease-out ${
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-[#151310] cursor-pointer select-none overflow-hidden transition-[opacity,transform] duration-[380ms] ease-out ${
         isExiting ? 'opacity-0 scale-[1.03] pointer-events-none' : 'opacity-100 scale-100'
       }`}
       aria-label="FREEKS FinMate"
     >
-      {/* Cahaya ambient oranye lembut mengikuti karakter brand */}
-      <div className="animate-splash-glow absolute w-64 h-64 sm:w-72 sm:h-72 rounded-full bg-orange-500/18 dark:bg-orange-500/20 blur-3xl pointer-events-none" />
-
-      <div className="relative z-10 flex flex-col items-center text-center px-6 space-y-5">
-        {/* Logo Utama */}
-        <div className="animate-splash-logo relative">
-          <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-[28px] neu-floating p-2 flex items-center justify-center relative overflow-hidden ring-1 ring-orange-500/30 shadow-2xl shadow-orange-500/20">
-            <Image
-              src="/brand/freeks-app-icon.png"
-              alt="FREEKS FinMate"
-              width={112}
-              height={112}
-              className="w-full h-full object-contain rounded-2xl"
-              priority
-            />
-            {/* Efek kilau diagonal halus melintasi squircle logo */}
-            <div className="animate-splash-sheen pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 bg-gradient-to-r from-transparent via-white/30 to-transparent" />
-          </div>
-          <div className="absolute -inset-1 rounded-[32px] bg-gradient-to-tr from-orange-500/20 to-amber-400/15 -z-10 blur-sm" />
-        </div>
-
-        {/* Nama Aplikasi */}
-        <h1 className="animate-splash-title text-2xl sm:text-[26px] font-black tracking-tight text-neutral-900 dark:text-neutral-100">
-          FREEKS <span className="text-orange-500">FinMate</span>
-        </h1>
+      <div className="relative w-full max-w-md h-full overflow-hidden">
+        <Image
+          src="/brand/splash-screen.jpg"
+          alt="FREEKS FinMate"
+          fill
+          priority
+          sizes="(max-width: 448px) 100vw, 448px"
+          className="object-cover object-center animate-splash-logo"
+        />
       </div>
     </div>
   );

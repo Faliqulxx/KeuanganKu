@@ -7,6 +7,7 @@ const PRECACHE_URLS = [
   '/icons/icon-512.png',
   '/brand/freeks-app-icon.png',
   '/brand/profile-avatar.png',
+  '/brand/splash-screen.jpg',
 ];
 
 self.addEventListener('install', (event) => {
