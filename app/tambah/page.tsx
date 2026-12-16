@@ -5,6 +5,7 @@ import { useFinance } from '@/lib/finance-context';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '@/lib/categories';
 import { BottomNav } from '@/components/bottom-nav';
 import { mockReceiptScan, SAMPLE_RECEIPTS, ReceiptResult, ParsedItem } from '@/lib/mock-parser';
+import { compressImageToBase64 } from '@/lib/image-utils';
 import { PreviewCards } from '@/components/preview-cards';
 import { formatRupiah, getTodayYMD, formatThousandsInput, parseThousandsInput } from '@/lib/format';
 import { Camera, Check, Sparkles, Layers, FileText, ArrowDownLeft, ArrowUpRight, UploadCloud, Store } from 'lucide-react';
@@ -65,8 +66,39 @@ export default function TambahPage() {
       setIsScanning(false);
       const res = mockReceiptScan(sampleIndex);
       setReceiptResult(res);
-      showToast(`Berhasil membaca struk ${res.merchant}`);
-    }, 900);
+      showToast(`Berhasil membaca contoh struk ${res.merchant}`);
+    }, 500);
+  };
+
+  const handleUploadReceipt = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setIsScanning(true);
+    try {
+      const { base64, mimeType } = await compressImageToBase64(file);
+      const res = await fetch('/api/ai/receipt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageBase64: base64,
+          mimeType,
+          todayYMD: todayYMD || getTodayYMD(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || 'Gagal membaca struk');
+      }
+      setReceiptResult(data.receipt);
+      showToast(`Berhasil membaca struk ${data.receipt.merchant}`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Gagal memindai struk';
+      showToast(msg);
+    } finally {
+      setIsScanning(false);
+    }
   };
 
   const handleProcessReceiptConfirm = () => {
@@ -321,7 +353,7 @@ export default function TambahPage() {
                     accept="image/*"
                     capture="environment"
                     className="hidden"
-                    onChange={() => handleScanReceipt(0)}
+                    onChange={(e) => void handleUploadReceipt(e)}
                   />
                 </label>
 

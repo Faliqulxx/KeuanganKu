@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useFinance } from '@/lib/finance-context';
 import { formatRupiah, formatLocalYMD } from '@/lib/format';
 import { BottomNav } from '@/components/bottom-nav';
@@ -26,12 +26,6 @@ import {
   FileSpreadsheet,
 } from 'lucide-react';
 
-const DUMMY_INSIGHTS = [
-  'Analisis data periode ini menunjukkan pos Tagihan dan Belanja sebagai pengeluaran terbesar. Rasio tabungan berada pada level sehat. Disarankan menjaga alokasi dana darurat minimal 20% dari saldo saat ini.',
-  'Arus kas tercatat positif dan pengeluaran harian berada dalam batas wajar. Kategori makanan tercatat hemat dan terkontrol. Anda berada di jalur aman untuk target tabungan akhir tahun.',
-  'Total pengeluaran terpantau stabil tanpa anomali lonjakan pengeluaran mendadak. Pos pemasukan utama dan bonus projek berhasil mendongkrak saldo bersih secara signifikan.',
-];
-
 function percentChange(current: number, previous: number): number | null {
   if (previous === 0) return null;
   return Math.round(((current - previous) / Math.abs(previous)) * 100);
@@ -39,7 +33,7 @@ function percentChange(current: number, previous: number): number | null {
 
 export function LaporanPage() {
   const { transactions, reportSummary, reportPeriod, exportReportCsv } = useFinance();
-  const [insightIndex, setInsightIndex] = useState(0);
+  const [insightText, setInsightText] = useState('');
   const [isGeneratingInsight, setIsGeneratingInsight] = useState(false);
   const [isDateModalOpen, setIsDateModalOpen] = useState(false);
 
@@ -49,6 +43,43 @@ export function LaporanPage() {
     reportSummary.income > 0
       ? Math.max(0, Math.min(100, Math.round((periodSurplus / reportSummary.income) * 100)))
       : 0;
+
+  const generateInsight = useCallback(async () => {
+    setIsGeneratingInsight(true);
+    try {
+      const res = await fetch('/api/ai/insight', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          periodLabel: reportPeriod.label,
+          income: reportSummary.income,
+          expense: reportSummary.expense,
+          balance: reportSummary.balance,
+          transactionCount: reportSummary.filteredTransactions.length,
+          byCategory: reportSummary.byCategory,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.insight) {
+        setInsightText(String(data.insight));
+      }
+    } catch (err) {
+      console.error('Failed generating report insight:', err);
+    } finally {
+      setIsGeneratingInsight(false);
+    }
+  }, [
+    reportPeriod.label,
+    reportSummary.income,
+    reportSummary.expense,
+    reportSummary.balance,
+    reportSummary.filteredTransactions.length,
+    reportSummary.byCategory,
+  ]);
+
+  useEffect(() => {
+    void generateInsight();
+  }, [generateInsight]);
 
   // Compute real comparison metrics against previous equivalent period
   const { incomeDiffPercent, expenseDiffPercent } = useMemo(() => {
@@ -87,11 +118,7 @@ export function LaporanPage() {
   }, [transactions, reportPeriod, reportSummary]);
 
   const handleRegenerateInsight = () => {
-    setIsGeneratingInsight(true);
-    setTimeout(() => {
-      setIsGeneratingInsight(false);
-      setInsightIndex((prev) => (prev + 1) % DUMMY_INSIGHTS.length);
-    }, 600);
+    void generateInsight();
   };
 
   return (
@@ -169,7 +196,7 @@ export function LaporanPage() {
                 Gemini AI sedang menganalisis data keuangan periode {reportPeriod.label}...
               </span>
             ) : (
-              DUMMY_INSIGHTS[insightIndex]
+              insightText || 'Memuat ringkasan analisis keuangan...'
             )}
           </p>
         </div>

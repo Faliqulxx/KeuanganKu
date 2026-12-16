@@ -70,7 +70,7 @@ interface FinanceContextType {
   toast: { message: string; action?: { label: string; onClick: () => void } } | null;
   showToast: (message: string, action?: { label: string; onClick: () => void }) => void;
   chatMessages: ChatMessage[];
-  sendChatMessage: (content: string) => void;
+  sendChatMessage: (content: string) => Promise<void>;
   resetToDummy: () => void;
 }
 
@@ -681,168 +681,170 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   };
 
   // =========================================================================
-  // 5. CHAT AI (Dynamic multi-period queries against real database transactions)
+  // 5. CHAT AI (Gemini 2.5 Flash + real-time Supabase context + rule fallback)
   // =========================================================================
-  const sendChatMessage = (userText: string) => {
+  const buildLocalChatReply = (userText: string): string => {
+    const lower = userText.toLowerCase();
+    const now = new Date();
+    const realToday = formatLocalYMD(now);
+    const start7Days = getDaysAgoYMD(6, now);
+    const start30Days = getDaysAgoYMD(29, now);
+    const currentYear = now.getFullYear();
+    const yearMatch = lower.match(/\b(20\d{2})\b/);
+    const targetYear = yearMatch ? parseInt(yearMatch[1], 10) : currentYear;
+
+    const getSum = (txs: Transaction[], type: 'income' | 'expense') =>
+      txs.filter((t) => t.type === type).reduce((acc, t) => acc + t.amount, 0);
+
+    const matchedMonths = MONTH_NAMES
+      .map((name, idx) => ({ name, num: idx + 1, pos: lower.indexOf(name.toLowerCase()) }))
+      .filter((m) => m.pos !== -1)
+      .sort((a, b) => a.pos - b.pos);
+
+    if (
+      (lower.includes('bandingkan') || lower.includes('perbandingan') || lower.includes('dibanding')) &&
+      matchedMonths.length >= 2
+    ) {
+      const m1 = matchedMonths[0];
+      const m2 = matchedMonths[1];
+      const m1Key = `${targetYear}-${String(m1.num).padStart(2, '0')}`;
+      const m2Key = `${targetYear}-${String(m2.num).padStart(2, '0')}`;
+
+      const m1Exp = getSum(transactions.filter((t) => t.date.startsWith(m1Key)), 'expense');
+      const m2Exp = getSum(transactions.filter((t) => t.date.startsWith(m2Key)), 'expense');
+      const diff = m2Exp - m1Exp;
+      const diffPercent = m1Exp > 0 ? Math.round((Math.abs(diff) / m1Exp) * 100) : 0;
+
+      if (diff < 0) {
+        return `Perbandingan pengeluaran:\n• **${m1.name} ${targetYear}**: ${formatRupiah(m1Exp)}\n• **${m2.name} ${targetYear}**: ${formatRupiah(m2Exp)}\n\nPengeluaran bulan ${m2.name} **lebih hemat ${formatRupiah(Math.abs(diff))} (-${diffPercent}%)** dibandingkan bulan ${m1.name}.`;
+      }
+      return `Perbandingan pengeluaran:\n• **${m1.name} ${targetYear}**: ${formatRupiah(m1Exp)}\n• **${m2.name} ${targetYear}**: ${formatRupiah(m2Exp)}\n\nPengeluaran bulan ${m2.name} **naik ${formatRupiah(diff)} (+${diffPercent}%)** dibandingkan bulan ${m1.name}.`;
+    }
+
+    if (lower.includes('7 hari') || lower.includes('seminggu')) {
+      const txs7 = transactions.filter(
+        (t) => t.date >= start7Days && t.date <= realToday && t.type === 'expense'
+      );
+      const total7 = txs7.reduce((acc, t) => acc + t.amount, 0);
+      return `Total pengeluaran Anda selama **7 hari terakhir** (${formatDateIndo(start7Days)} – ${formatDateIndo(realToday)}) adalah **${formatRupiah(total7)}** dari ${txs7.length} transaksi.`;
+    }
+
+    if (lower.includes('30 hari') || lower.includes('sebulan terakhir')) {
+      const txs30 = transactions.filter(
+        (t) => t.date >= start30Days && t.date <= realToday && t.type === 'expense'
+      );
+      const total30 = txs30.reduce((acc, t) => acc + t.amount, 0);
+      return `Total pengeluaran Anda selama **30 hari terakhir** (${formatDateIndo(start30Days)} – ${formatDateIndo(realToday)}) adalah **${formatRupiah(total30)}**.`;
+    }
+
+    if (lower.includes('sepanjang tahun') || lower.includes(`tahun ${targetYear}`) || lower.includes('total tahun')) {
+      const txsYear = transactions.filter((t) => t.date.startsWith(`${targetYear}-`));
+      const incYear = getSum(txsYear, 'income');
+      const expYear = getSum(txsYear, 'expense');
+      const balYear = incYear - expYear;
+
+      if (lower.includes('masuk') || lower.includes('pemasukan') || lower.includes('gaji')) {
+        return `Total pemasukan Anda **sepanjang tahun ${targetYear}** tercatat sebesar **${formatRupiah(incYear)}**.`;
+      }
+      if (lower.includes('keluar') || lower.includes('pengeluaran')) {
+        return `Total pengeluaran Anda **sepanjang tahun ${targetYear}** adalah sebesar **${formatRupiah(expYear)}**.`;
+      }
+      return `Rekap keuangan Anda **sepanjang tahun ${targetYear}**:\n• Total Pemasukan: **${formatRupiah(incYear)}**\n• Total Pengeluaran: **${formatRupiah(expYear)}**\n• Akumulasi Saldo Bersih: **${formatRupiah(balYear)}**.`;
+    }
+
+    if (matchedMonths.length === 1) {
+      const m = matchedMonths[0];
+      const mKey = `${targetYear}-${String(m.num).padStart(2, '0')}`;
+      const mTxs = transactions.filter((t) => t.date.startsWith(mKey));
+      const expM = getSum(mTxs, 'expense');
+      const incM = getSum(mTxs, 'income');
+      return `Pada bulan **${m.name} ${targetYear}**, total pengeluaran Anda adalah **${formatRupiah(expM)}** dan total pemasukan **${formatRupiah(incM)}** (Selisih: ${formatRupiah(incM - expM)}).`;
+    }
+
+    if (lower.includes('hari ini')) {
+      const todayTxs = transactions.filter((t) => t.date === realToday && t.type === 'expense');
+      const todayTotal = todayTxs.reduce((sum, t) => sum + t.amount, 0);
+      if (todayTotal > 0) {
+        const itemsStr = todayTxs.map((t) => `${t.note} (${formatRupiah(t.amount)})`).join(', ');
+        return `Hari ini (${formatDateIndo(realToday)}) Anda telah mengeluarkan total **${formatRupiah(todayTotal)}** untuk: ${itemsStr}.`;
+      }
+      return `Hari ini (${formatDateIndo(realToday)}) belum ada pengeluaran yang tercatat.`;
+    }
+
+    if (lower.includes('anggaran') || lower.includes('budget')) {
+      const exceeded = dashboardSummary.budgetStatuses.filter((b) => b.status === 'exceeded');
+      const warning = dashboardSummary.budgetStatuses.filter((b) => b.status === 'warning');
+      if (exceeded.length > 0) {
+        return `Perhatian! Kategori **${exceeded.map((e) => e.category).join(', ')}** telah melebihi batas anggaran bulanan berjalan.`;
+      }
+      if (warning.length > 0) {
+        return `Kategori **${warning.map((w) => w.category).join(', ')}** sudah mendekati batas anggaran (di atas 75%).`;
+      }
+      return 'Semua pos anggaran kategori Anda pada bulan berjalan masih dalam status **Aman** (di bawah 75%).';
+    }
+
+    if (lower.includes('boros') || lower.includes('paling banyak')) {
+      if (dashboardSummary.byCategory.length > 0) {
+        const top = dashboardSummary.byCategory[0];
+        return `Pada bulan berjalan (${dashboardSummary.periodLabel}), pengeluaran terbesarmu ada di kategori **${top.category}** sebesar **${formatRupiah(top.total)}** (${top.percentage}% dari total).`;
+      }
+      return `Belum ada data pengeluaran untuk bulan ${dashboardSummary.periodLabel}.`;
+    }
+
+    if (lower.includes('saldo')) {
+      return `**Total Saldo Akumulatif** Anda saat ini adalah **${formatRupiah(dashboardSummary.balance)}** (diteruskan dari bulan-bulan sebelumnya).\n\nUntuk bulan berjalan (**${dashboardSummary.periodLabel}**):\n• Total Masuk: **${formatRupiah(dashboardSummary.income)}**\n• Total Keluar: **${formatRupiah(dashboardSummary.expense)}**`;
+    }
+
+    const match = transactions.find((t) =>
+      lower.split(' ').some((word) => word.length > 3 && t.note.toLowerCase().includes(word))
+    );
+    if (match) {
+      return `Terakhir kali tercatat transaksi **${match.note}** pada **${formatDateIndo(match.date, realToday)}** sebesar **${formatRupiah(match.amount)}** (${match.type === 'income' ? 'Masuk' : 'Keluar'}).`;
+    }
+    return `Berdasarkan data bulan berjalan (${dashboardSummary.periodLabel}), total pemasukan adalah **${formatRupiah(dashboardSummary.income)}** dan pengeluaran **${formatRupiah(dashboardSummary.expense)}**. Anda juga dapat menanyakan perbandingan antarbulan atau rekap tahunan.`;
+  };
+
+  const sendChatMessage = async (userText: string) => {
     const userMsg: ChatMessage = {
-      id: `msg-${Date.now()}`,
+      id: generateUuid(),
       role: 'user',
       content: userText,
       timestamp: formatTimeHM(),
     };
 
     setChatMessages((prev) => [...prev, userMsg]);
+    const fallbackReply = buildLocalChatReply(userText);
 
-    setTimeout(() => {
-      const lower = userText.toLowerCase();
-      let reply = '';
-      const now = new Date();
-      const realToday = formatLocalYMD(now);
-      const start7Days = getDaysAgoYMD(6, now);
-      const start30Days = getDaysAgoYMD(29, now);
-      const currentYear = now.getFullYear();
-      const yearMatch = lower.match(/\b(20\d{2})\b/);
-      const targetYear = yearMatch ? parseInt(yearMatch[1], 10) : currentYear;
-
-      // Helper for sum
-      const getSum = (txs: Transaction[], type: 'income' | 'expense') =>
-        txs.filter((t) => t.type === type).reduce((acc, t) => acc + t.amount, 0);
-
-      // Question 1: Perbandingan dua bulan berdasarkan nama bulan
-      const matchedMonths = MONTH_NAMES
-        .map((name, idx) => ({ name, num: idx + 1, pos: lower.indexOf(name.toLowerCase()) }))
-        .filter((m) => m.pos !== -1)
-        .sort((a, b) => a.pos - b.pos);
-
-      if (
-        (lower.includes('bandingkan') || lower.includes('perbandingan') || lower.includes('dibanding')) &&
-        matchedMonths.length >= 2
-      ) {
-        const m1 = matchedMonths[0];
-        const m2 = matchedMonths[1];
-        const m1Key = `${targetYear}-${String(m1.num).padStart(2, '0')}`;
-        const m2Key = `${targetYear}-${String(m2.num).padStart(2, '0')}`;
-
-        const m1Exp = getSum(transactions.filter((t) => t.date.startsWith(m1Key)), 'expense');
-        const m2Exp = getSum(transactions.filter((t) => t.date.startsWith(m2Key)), 'expense');
-        const diff = m2Exp - m1Exp;
-        const diffPercent = m1Exp > 0 ? Math.round((Math.abs(diff) / m1Exp) * 100) : 0;
-
-        if (diff < 0) {
-          reply = `Perbandingan pengeluaran:\n• **${m1.name} ${targetYear}**: ${formatRupiah(m1Exp)}\n• **${m2.name} ${targetYear}**: ${formatRupiah(m2Exp)}\n\nPengeluaran bulan ${m2.name} **lebih hemat ${formatRupiah(Math.abs(diff))} (-${diffPercent}%)** dibandingkan bulan ${m1.name}.`;
-        } else {
-          reply = `Perbandingan pengeluaran:\n• **${m1.name} ${targetYear}**: ${formatRupiah(m1Exp)}\n• **${m2.name} ${targetYear}**: ${formatRupiah(m2Exp)}\n\nPengeluaran bulan ${m2.name} **naik ${formatRupiah(diff)} (+${diffPercent}%)** dibandingkan bulan ${m1.name}.`;
-        }
-      }
-      // Question 2: 7 Hari Terakhir
-      else if (lower.includes('7 hari') || lower.includes('seminggu')) {
-        const txs7 = transactions.filter(
-          (t) => t.date >= start7Days && t.date <= realToday && t.type === 'expense'
-        );
-        const total7 = txs7.reduce((acc, t) => acc + t.amount, 0);
-        reply = `Total pengeluaran Anda selama **7 hari terakhir** (${formatDateIndo(start7Days)} – ${formatDateIndo(realToday)}) adalah **${formatRupiah(total7)}** dari ${txs7.length} transaksi.`;
-      }
-      // Question 3: 30 Hari Terakhir
-      else if (lower.includes('30 hari') || lower.includes('sebulan terakhir')) {
-        const txs30 = transactions.filter(
-          (t) => t.date >= start30Days && t.date <= realToday && t.type === 'expense'
-        );
-        const total30 = txs30.reduce((acc, t) => acc + t.amount, 0);
-        reply = `Total pengeluaran Anda selama **30 hari terakhir** (${formatDateIndo(start30Days)} – ${formatDateIndo(realToday)}) adalah **${formatRupiah(total30)}**.`;
-      }
-      // Question 4: Sepanjang tahun / tahunan
-      else if (lower.includes('sepanjang tahun') || lower.includes(`tahun ${targetYear}`) || lower.includes('total tahun')) {
-        const txsYear = transactions.filter((t) => t.date.startsWith(`${targetYear}-`));
-        const incYear = getSum(txsYear, 'income');
-        const expYear = getSum(txsYear, 'expense');
-        const balYear = incYear - expYear;
-
-        if (lower.includes('masuk') || lower.includes('pemasukan') || lower.includes('gaji')) {
-          reply = `Total pemasukan Anda **sepanjang tahun ${targetYear}** tercatat sebesar **${formatRupiah(incYear)}**.`;
-        } else if (lower.includes('keluar') || lower.includes('pengeluaran')) {
-          reply = `Total pengeluaran Anda **sepanjang tahun ${targetYear}** adalah sebesar **${formatRupiah(expYear)}**.`;
-        } else {
-          reply = `Rekap keuangan Anda **sepanjang tahun ${targetYear}**:\n• Total Pemasukan: **${formatRupiah(incYear)}**\n• Total Pengeluaran: **${formatRupiah(expYear)}**\n• Akumulasi Saldo Bersih: **${formatRupiah(balYear)}**.`;
-        }
-      }
-      // Question 5: Pertanyaan bulan spesifik (Januari s/d Desember)
-      else if (matchedMonths.length === 1) {
-        const m = matchedMonths[0];
-        const mKey = `${targetYear}-${String(m.num).padStart(2, '0')}`;
-        const mTxs = transactions.filter((t) => t.date.startsWith(mKey));
-        const expM = getSum(mTxs, 'expense');
-        const incM = getSum(mTxs, 'income');
-        reply = `Pada bulan **${m.name} ${targetYear}**, total pengeluaran Anda adalah **${formatRupiah(expM)}** dan total pemasukan **${formatRupiah(incM)}** (Selisih: ${formatRupiah(incM - expM)}).`;
-      }
-      // Question 6: Hari ini (tanggal asli perangkat)
-      else if (lower.includes('hari ini')) {
-        const todayTxs = transactions.filter((t) => t.date === realToday && t.type === 'expense');
-        const todayTotal = todayTxs.reduce((sum, t) => sum + t.amount, 0);
-        if (todayTotal > 0) {
-          const itemsStr = todayTxs.map((t) => `${t.note} (${formatRupiah(t.amount)})`).join(', ');
-          reply = `Hari ini (${formatDateIndo(realToday)}) Anda telah mengeluarkan total **${formatRupiah(todayTotal)}** untuk: ${itemsStr}.`;
-        } else {
-          reply = `Hari ini (${formatDateIndo(realToday)}) belum ada pengeluaran yang tercatat.`;
-        }
-      }
-      // Question 7: Anggaran / Budget
-      else if (lower.includes('anggaran') || lower.includes('budget')) {
-        const exceeded = dashboardSummary.budgetStatuses.filter((b) => b.status === 'exceeded');
-        const warning = dashboardSummary.budgetStatuses.filter((b) => b.status === 'warning');
-        if (exceeded.length > 0) {
-          reply = `Perhatian! Kategori **${exceeded.map((e) => e.category).join(', ')}** telah melebihi batas anggaran bulanan berjalan.`;
-        } else if (warning.length > 0) {
-          reply = `Kategori **${warning.map((w) => w.category).join(', ')}** sudah mendekati batas anggaran (di atas 75%).`;
-        } else {
-          reply = 'Semua pos anggaran kategori Anda pada bulan berjalan masih dalam status **Aman** (di bawah 75%).';
-        }
-      }
-      // Question 8: Bulan berjalan / Paling boros
-      else if (lower.includes('boros') || lower.includes('paling banyak')) {
-        if (dashboardSummary.byCategory.length > 0) {
-          const top = dashboardSummary.byCategory[0];
-          reply = `Pada bulan berjalan (${dashboardSummary.periodLabel}), pengeluaran terbesarmu ada di kategori **${top.category}** sebesar **${formatRupiah(top.total)}** (${top.percentage}% dari total).`;
-        } else {
-          reply = `Belum ada data pengeluaran untuk bulan ${dashboardSummary.periodLabel}.`;
-        }
-      }
-      // Question 9: Saldo Akumulatif (Diteruskan)
-      else if (lower.includes('saldo')) {
-        reply = `**Total Saldo Akumulatif** Anda saat ini adalah **${formatRupiah(dashboardSummary.balance)}** (diteruskan dari bulan-bulan sebelumnya).\n\nUntuk bulan berjalan (**${dashboardSummary.periodLabel}**):\n• Total Masuk: **${formatRupiah(dashboardSummary.income)}**\n• Total Keluar: **${formatRupiah(dashboardSummary.expense)}**`;
-      }
-      // Default: Specific items lookup (listrik, kos, kopi, dll.)
-      else {
-        const match = transactions.find((t) =>
-          lower.split(' ').some((word) => word.length > 3 && t.note.toLowerCase().includes(word))
-        );
-        if (match) {
-          reply = `Terakhir kali tercatat transaksi **${match.note}** pada **${formatDateIndo(match.date, realToday)}** sebesar **${formatRupiah(match.amount)}** (${match.type === 'income' ? 'Masuk' : 'Keluar'}).`;
-        } else {
-          reply = `Berdasarkan data bulan berjalan (${dashboardSummary.periodLabel}), total pemasukan adalah **${formatRupiah(dashboardSummary.income)}** dan pengeluaran **${formatRupiah(dashboardSummary.expense)}**. Anda juga dapat menanyakan perbandingan antarbulan atau rekap tahunan.`;
-        }
-      }
+    try {
+      const res = await fetch('/api/ai/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: userText,
+          todayYMD: todayYMD || getTodayYMD(),
+          fallbackReply,
+        }),
+      });
+      const data = await res.json();
+      const replyText = res.ok && data?.reply ? String(data.reply) : fallbackReply;
 
       const botMsg: ChatMessage = {
         id: generateUuid(),
         role: 'assistant',
-        content: reply,
+        content: replyText,
         timestamp: formatTimeHM(),
       };
       setChatMessages((prev) => [...prev, botMsg]);
-
-      fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: [
-            { role: 'user', content: userText },
-            { role: 'assistant', content: reply },
-          ],
-        }),
-      }).catch((err) => {
-        console.error('Failed saving chat messages to Supabase:', err);
-      });
-    }, 600);
+    } catch (err) {
+      console.error('Chat AI request failed, using local fallback:', err);
+      const botMsg: ChatMessage = {
+        id: generateUuid(),
+        role: 'assistant',
+        content: fallbackReply,
+        timestamp: formatTimeHM(),
+      };
+      setChatMessages((prev) => [...prev, botMsg]);
+    }
   };
 
   return (

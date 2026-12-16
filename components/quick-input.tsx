@@ -1,27 +1,64 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useFinance } from '@/lib/finance-context';
-import { parseNaturalText, mockReceiptScan, ParsedItem } from '@/lib/mock-parser';
+import { parseNaturalText, ParsedItem } from '@/lib/mock-parser';
+import { compressImageToBase64 } from '@/lib/image-utils';
+import { getTodayYMD } from '@/lib/format';
 import { PreviewCards } from './preview-cards';
 import { Camera, Mic, Send, Sparkles } from 'lucide-react';
 
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+interface SpeechRecognitionResultLike {
+  0: SpeechRecognitionAlternativeLike;
+}
+interface SpeechRecognitionEventLike extends Event {
+  results: {
+    0: SpeechRecognitionResultLike;
+  };
+}
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((e: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((e: Event) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
 export function QuickInput() {
-  const { addTransactions, showToast } = useFinance();
+  const { addTransactions, showToast, todayYMD } = useFinance();
   const [inputText, setInputText] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [previewItems, setPreviewItems] = useState<ParsedItem[] | null>(null);
   const [previewWarnings, setPreviewWarnings] = useState<string[]>([]);
   const [isListeningVoice, setIsListeningVoice] = useState(false);
+  const receiptInputRef = useRef<HTMLInputElement>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
-  const handleSubmit = (textToParse?: string) => {
-    const text = textToParse || inputText;
-    if (!text.trim()) return;
+  const handleSubmit = async (textToParse?: string) => {
+    const text = (textToParse ?? inputText).trim();
+    if (!text) return;
 
     setIsProcessing(true);
-    setTimeout(() => {
-      const { items, warnings } = parseNaturalText(text);
-      setIsProcessing(false);
+    try {
+      const res = await fetch('/api/ai/parse', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text,
+          todayYMD: todayYMD || getTodayYMD(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || 'Gagal memproses teks');
+
+      const items: ParsedItem[] = Array.isArray(data.items) ? data.items : [];
+      const warnings: string[] = Array.isArray(data.warnings) ? data.warnings : [];
 
       if (items.length === 0) {
         showToast('Tidak ada transaksi terdeteksi. Coba: "makan 25rb"');
@@ -29,38 +66,121 @@ export function QuickInput() {
         setPreviewItems(items);
         setPreviewWarnings(warnings);
       }
-    }, 400);
-  };
-
-  const handleVoiceSimulate = () => {
-    setIsListeningVoice(true);
-    showToast('Mendengarkan suara... (simulasi)');
-    setTimeout(() => {
-      setIsListeningVoice(false);
-      const voiceSample = 'makan siang 35rb dan bensin pertalite 20rb';
-      setInputText(voiceSample);
-      handleSubmit(voiceSample);
-    }, 1500);
-  };
-
-  const handleReceiptSimulate = () => {
-    setIsProcessing(true);
-    showToast('Memindai struk belanja dengan Gemini AI...');
-    setTimeout(() => {
+    } catch (_) {
+      const fallback = parseNaturalText(text);
+      if (fallback.items.length === 0) {
+        showToast('Tidak ada transaksi terdeteksi. Coba: "makan 25rb"');
+      } else {
+        setPreviewItems(fallback.items);
+        setPreviewWarnings(fallback.warnings);
+      }
+    } finally {
       setIsProcessing(false);
-      const receipt = mockReceiptScan();
-      const items: ParsedItem[] = receipt.items.map((item) => ({
-        date: receipt.date,
-        type: 'expense',
-        amount: item.price,
-        category: item.category,
-        note: `${receipt.merchant}: ${item.name}`,
-        source: 'ai_receipt',
-        needs_review: false,
-      }));
+    }
+  };
+
+  const handleVoiceInput = () => {
+    if (isListeningVoice && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setIsListeningVoice(false);
+      return;
+    }
+
+    const win = window as unknown as {
+      SpeechRecognition?: new () => SpeechRecognitionLike;
+      webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+    };
+    const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+
+    if (!SpeechRec) {
+      showToast('Browser ini belum mendukung input suara mikrofon');
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRec();
+      recognition.lang = 'id-ID';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      recognitionRef.current = recognition;
+
+      setIsListeningVoice(true);
+      showToast('Silakan bicara sekarang (Bahasa Indonesia)...');
+
+      recognition.onresult = (event) => {
+        const transcript = event.results[0]?.[0]?.transcript?.trim() || '';
+        setIsListeningVoice(false);
+        if (transcript) {
+          setInputText(transcript);
+          void handleSubmit(transcript);
+        } else {
+          showToast('Suara tidak terdengar jelas, silakan coba lagi');
+        }
+      };
+
+      recognition.onerror = () => {
+        setIsListeningVoice(false);
+        showToast('Gagal mengakses mikrofon. Pastikan izin mikrofon aktif.');
+      };
+
+      recognition.onend = () => {
+        setIsListeningVoice(false);
+      };
+
+      recognition.start();
+    } catch (_) {
+      setIsListeningVoice(false);
+      showToast('Tidak dapat memulai perekaman suara');
+    }
+  };
+
+  const handleReceiptFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setIsProcessing(true);
+    showToast('Gemini Vision AI sedang membaca struk...');
+    try {
+      const { base64, mimeType } = await compressImageToBase64(file);
+      const res = await fetch('/api/ai/receipt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageBase64: base64,
+          mimeType,
+          todayYMD: todayYMD || getTodayYMD(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || 'Gagal membaca struk');
+      }
+
+      const receipt = data.receipt;
+      const items: ParsedItem[] = (receipt.items || []).map(
+        (item: { name: string; price: number; category: string }) => ({
+          date: receipt.date,
+          type: 'expense' as const,
+          amount: item.price,
+          category: item.category,
+          note: `${receipt.merchant}: ${item.name}`,
+          source: 'ai_receipt' as const,
+          needs_review: item.price <= 0,
+        })
+      );
+
       setPreviewItems(items);
-      setPreviewWarnings([`Berhasil membaca struk ${receipt.merchant} (${items.length} item).`]);
-    }, 900);
+      setPreviewWarnings([
+        `Berhasil membaca struk ${receipt.merchant} (${items.length} item).`,
+        ...(receipt.warnings || []),
+      ]);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Gagal memindai struk';
+      showToast(msg);
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   const handleSaveConfirmed = (items: ParsedItem[]) => {
@@ -81,7 +201,7 @@ export function QuickInput() {
           </span>
         </div>
         <span className="text-[10px] text-neutral-400 dark:text-neutral-500 font-semibold">
-          Bahasa Natural • Struk
+          Gemini AI • Struk
         </span>
       </div>
 
@@ -94,7 +214,7 @@ export function QuickInput() {
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
-              handleSubmit();
+              void handleSubmit();
             }
           }}
           placeholder="Ketik mis. makan siang 25rb, bensin 50rb..."
@@ -103,7 +223,7 @@ export function QuickInput() {
 
         <button
           type="button"
-          onClick={() => handleSubmit()}
+          onClick={() => void handleSubmit()}
           disabled={isProcessing || !inputText.trim()}
           className="w-9 h-9 rounded-xl neu-primary-btn disabled:opacity-40 flex items-center justify-center shrink-0 transition"
           title="Kirim ke AI"
@@ -120,27 +240,38 @@ export function QuickInput() {
       <div className="grid grid-cols-2 gap-2.5">
         <button
           type="button"
-          onClick={handleVoiceSimulate}
+          onClick={handleVoiceInput}
+          disabled={isProcessing}
           className={`flex items-center justify-center gap-2 text-xs font-bold py-2.5 px-3 rounded-xl transition-all active:scale-95 ${
             isListeningVoice
               ? 'neu-sunken text-orange-600 animate-pulse'
               : 'neu-button text-neutral-700 dark:text-neutral-200'
           }`}
-          title="Input suara (mic)"
+          title="Rekam suara dengan mikrofon"
         >
           <Mic className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
-          <span>Suara</span>
+          <span>{isListeningVoice ? 'Mendengarkan...' : 'Suara'}</span>
         </button>
 
         <button
           type="button"
-          onClick={handleReceiptSimulate}
+          disabled={isProcessing}
+          onClick={() => receiptInputRef.current?.click()}
           className="flex items-center justify-center gap-2 text-xs font-bold py-2.5 px-3 rounded-xl neu-button text-neutral-700 dark:text-neutral-200 active:scale-95 transition-all"
-          title="Scan struk kamera"
+          title="Foto atau unggah struk belanja"
         >
           <Camera className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
           <span>Scan Struk</span>
         </button>
+
+        <input
+          ref={receiptInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(e) => void handleReceiptFileChange(e)}
+        />
       </div>
 
       {/* Preview modal if items ready */}

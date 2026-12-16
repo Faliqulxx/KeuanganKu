@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useFinance } from '@/lib/finance-context';
 import { formatRupiah } from '@/lib/format';
 import {
@@ -23,6 +23,49 @@ interface AiInsightModalProps {
 
 export function AiInsightModal({ isOpen, onClose }: AiInsightModalProps) {
   const { dashboardSummary } = useFinance();
+  const [aiAdvice, setAiAdvice] = useState<string | null>(null);
+  const [isLoadingAdvice, setIsLoadingAdvice] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    setIsLoadingAdvice(true);
+
+    fetch('/api/ai/insight', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        periodLabel: dashboardSummary.periodLabel,
+        income: dashboardSummary.income,
+        expense: dashboardSummary.expense,
+        balance: dashboardSummary.balance,
+        transactionCount: dashboardSummary.filteredTransactions.length,
+        byCategory: dashboardSummary.byCategory,
+      }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled && data?.insight) {
+          setAiAdvice(String(data.insight));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setIsLoadingAdvice(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isOpen,
+    dashboardSummary.periodLabel,
+    dashboardSummary.income,
+    dashboardSummary.expense,
+    dashboardSummary.balance,
+    dashboardSummary.filteredTransactions.length,
+    dashboardSummary.byCategory,
+  ]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -165,10 +208,11 @@ export function AiInsightModal({ isOpen, onClose }: AiInsightModalProps) {
                 Saran AI FinMate
               </span>
               <p className="text-xs font-extrabold text-neutral-900 dark:text-neutral-100 mt-0.5">
-                Alokasikan Minimal 20% ke Tabungan Darurat
+                {isLoadingAdvice ? 'Menganalisis data keuangan...' : 'Evaluasi & Rekomendasi Gemini AI'}
               </p>
-              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
-                Amankan surplus saldo ke pos tabungan atau reksadana sebelum digunakan untuk belanja impulsif.
+              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5 leading-relaxed">
+                {aiAdvice ||
+                  'Amankan surplus saldo ke pos tabungan atau dana darurat minimal 20% sebelum digunakan untuk belanja impulsif.'}
               </p>
             </div>
           </div>

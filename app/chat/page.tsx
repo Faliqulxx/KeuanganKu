@@ -16,17 +16,17 @@ export function ChatPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatMessages, isTyping]);
 
-  const handleSend = (text?: string) => {
+  const handleSend = async (text?: string) => {
     const query = text || inputVal;
-    if (!query.trim()) return;
+    if (!query.trim() || isTyping) return;
 
     setInputVal('');
     setIsTyping(true);
-    sendChatMessage(query);
-
-    setTimeout(() => {
+    try {
+      await sendChatMessage(query);
+    } finally {
       setIsTyping(false);
-    }, 600);
+    }
   };
 
   return (
